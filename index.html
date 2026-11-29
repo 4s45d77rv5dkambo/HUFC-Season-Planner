@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261130092057">
+<meta name="hufc-build" content="20261130093600">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -5275,6 +5275,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           <option value="lanes">Full pitch + 5 vertical zones</option>
           <option value="half">Half pitch</option>
           <option value="half-wide">Half pitch (wide)</option>
+          <option value="box-wide">18-yard box (wide areas)</option>
           <option value="thirds">Thirds</option>
           <option value="futsal">Futsal pitch</option>
           <option value="blank">Blank area</option>
@@ -6012,8 +6013,25 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       permanentGoalMarkup(150, 10, 16.5, 9, c, true) + permanentGoalMarkup(150, 450, 16.5, 9, c, false);
   }
   /* the board's shape: tall (300 × 460) for every pitch, or wide (460 × 360) for the wide half pitch */
-  const BOARD_TALL = {w:300, h:460}, BOARD_WIDE = {w:460, h:360};
-  function boardDims(layout){ return layout === 'half-wide' ? BOARD_WIDE : BOARD_TALL; }
+  const BOARD_TALL = {w:300, h:460}, BOARD_WIDE = {w:460, h:360}, BOARD_BOX = {w:460, h:270};
+  function boardDims(layout){ return layout === 'half-wide' ? BOARD_WIDE : layout === 'box-wide' ? BOARD_BOX : BOARD_TALL; }
+  function isWideBoard(D){ return !!D && D.w > D.h; }
+  /* the 18-yard box with its wide areas, to scale: 64 m across, 36 m out from the goal line (at the bottom) */
+  const BOXW = (function(){
+    const s = 432 / 64, cx = 230, gl = 10 + 36 * s, r = 9.15 * s;
+    return {s:s, cx:cx, gl:gl, r:r, x0:14, w:432, box:{x:cx - 20.16 * s, y:gl - 16.5 * s, w:40.32 * s, h:16.5 * s},
+      six:{x:cx - 9.16 * s, y:gl - 5.5 * s, w:18.32 * s, h:5.5 * s}, spot:gl - 11 * s,
+      dX:Math.sqrt(9.15 * 9.15 - 5.5 * 5.5) * s, dA:Math.asin(5.5 / 9.15) * 180 / Math.PI, goal:3.66 * s};
+  })();
+  function boxWideMarkings(c){
+    const f = function(n){ return +n.toFixed(2); }, st = ' fill="none" stroke="' + c + '" stroke-width="2"', B = BOXW;
+    return '<rect x="' + B.x0 + '" y="10" width="' + B.w + '" height="' + f(B.gl - 10) + '"' + st + '/>' +
+      '<rect x="' + f(B.box.x) + '" y="' + f(B.box.y) + '" width="' + f(B.box.w) + '" height="' + f(B.box.h) + '"' + st + '/>' +
+      '<rect x="' + f(B.six.x) + '" y="' + f(B.six.y) + '" width="' + f(B.six.w) + '" height="' + f(B.six.h) + '"' + st + '/>' +
+      '<path d="M' + f(B.cx - B.dX) + ',' + f(B.box.y) + ' A' + f(B.r) + ',' + f(B.r) + ' 0 0 1 ' + f(B.cx + B.dX) + ',' + f(B.box.y) + '"' + st + '/>' +
+      '<circle cx="' + B.cx + '" cy="' + f(B.spot) + '" r="2.4" fill="' + c + '"/>' +
+      permanentGoalMarkup(B.cx, f(B.gl), f(B.goal), 9, c, false);
+  }
   /* the wide half pitch: 68 m across and 52.5 m deep, exactly to scale on the wide board (halfway at the top, goal at the bottom) */
   const HALFW = (function(){
     const s = 440 / 68, cx = 230, gl = 10 + 52.5 * s, r = 9.15 * s;
@@ -6055,6 +6073,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(layout === 'full-thirds') return fullPitchMarkings(c) + thirdsLines(c);
     if(layout === 'half' || layout === 'half-zoom') return halfPitchClassic(c);   /* (the zoomed-in half pitch was taken out: those boards show the half pitch) */
     if(layout === 'half-wide') return halfWideMarkings(c);
+    if(layout === 'box-wide') return boxWideMarkings(c);
     return fullPitchMarkings(c);
   }
 
@@ -6350,7 +6369,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const wf = bd().w / 300;
       svg.style.width = Math.round(PITCH_SIZES[d.pitchSizeIdx] * wf) + 'px';
       svg.style.setProperty('--print-w', (PITCH_SIZES[d.pitchSizeIdx] * wf * 174 / 300).toFixed(1) + 'px');
-      svg.classList.toggle('pitch-wide', bd() === BOARD_WIDE);
+      svg.classList.toggle('pitch-wide', isWideBoard(bd()));
       if(svg._p3d && svg._p3d.active()) svg._p3d.relayout();
       /* at the smallest / biggest size the button greys out (and doesn't light up) */
       q('.js-pitch-size-down').disabled = d.pitchSizeIdx <= 0;
@@ -6414,7 +6433,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       onZoom:function(z){ showZoomPct(z); q('.js-zoom-out').disabled = z <= 1.001; q('.js-zoom-in').disabled = z >= 3.999; }});
     const viewSeg = q('.js-view'), aroundSeg = q('.js-around'), zoomCfg = q('.zoom-cfg');
     function applyView(){
-      const wide = bd() === BOARD_WIDE;   /* (the 3D view and the stadium are for the tall boards) */
+      const wide = isWideBoard(bd());   /* (the 3D view and the stadium are for the tall boards) */
       viewSeg.querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.v === (d.view === '3d' && !wide ? '3d' : '2d')); b.disabled = wide && b.dataset.v !== '2d'; b.title = wide && b.dataset.v !== '2d' ? 'The 3D view isn’t available on the wide half pitch' : ''; });
       aroundSeg.querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b.dataset.v === (d.around === 'stadium' && !wide ? 'stadium' : 'grass')); b.disabled = wide && b.dataset.v !== 'grass'; });
       p3.set(wide ? null : d.view, wide ? null : d.around);
@@ -6468,7 +6487,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         syncBoards();
         rescaleDrill(d, from, to);
         d.layout = layoutSelect.value; delete d.zoom;
-        if(to === BOARD_WIDE){ delete d.view; delete d.around; }
+        if(isWideBoard(to)){ delete d.view; delete d.around; }
         const y = window.scrollY; renderAll(); window.scrollTo(0, y);
         scheduleSave();
         return;
@@ -8558,6 +8577,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       arc(10, H.gl, 6, 270, 360); arc(450, H.gl, 6, 180, 270);
       goalFixed(H.cx, H.gl, false, H.goal);
     }
+    else if(L === 'box-wide'){
+      const B = BOXW;
+      rect(B.x0, 10, B.w, B.gl - 10);
+      rect(B.box.x, B.box.y, B.box.w, B.box.h); rect(B.six.x, B.six.y, B.six.w, B.six.h);
+      arc(B.cx, B.spot, B.r, 180 + B.dA, 360 - B.dA); circ(B.cx, B.spot, 2, {fill:{color:lc}, line:{type:'none'}});
+      goalFixed(B.cx, B.gl, false, B.goal);
+    }
 
     /* items, in the order they sit on the pitch */
     const NUMSIZE = function(lbl){ return (lbl && lbl.length > 2 ? 6.5 : 8); };
@@ -10282,7 +10308,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const big = opts && opts.big;
     const D = boardDims(p.layout);
     const wm = big && p.watermark ? '<image href="' + document.getElementById('boardTpl').content.querySelector('.js-watermark-img').getAttribute('href') + '" x="' + (D.w / 2 - 95) + '" y="' + (D.h / 2 - 95) + '" width="190" height="190" opacity="0.2" preserveAspectRatio="xMidYMid meet"/>' : '';
-    return '<svg viewBox="' + zoomViewBox(p.zoom, D) + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"' + (D === BOARD_WIDE ? ' class="th-wide"' : '') + '><defs>' + defs + '</defs>' +
+    return '<svg viewBox="' + zoomViewBox(p.zoom, D) + '" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"' + (isWideBoard(D) ? ' class="th-wide"' : '') + '><defs>' + defs + '</defs>' +
       (big ? grassShapes(p.grass, D) : '<rect width="' + D.w + '" height="' + D.h + '" fill="url(#g' + u + ')"/>') + wm + markingsFor(p.layout, lc) + body + '</svg>';
   }
 
@@ -19199,7 +19225,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.18', d:'27 Nov 2026', t:'Grids: white, and a colour for each line', n:['The match clock on the video scoreboard shows the seconds too (e.g. 23:14), like on TV','Training attendance counts from when a player joined: a new signing isn’t marked absent for sessions before they were at the club. A player’s Joined date is set when they’re added to a squad and can be changed in Squads → Players (players already in a squad count from the first session they were ticked at)','Taking attendance shows just the names — the faint sessions count beside each player is gone (it’s in Stats → Training attendance)','Players who play up or down in a game stay in their own team: a lineup no longer adds them to that team’s squad (they were showing in its Training attendance, Squads and My squad). Ones already added are put back in their own team','Training attendance lists the team’s own squad only — players from other teams who trained or played with them (up or down) aren’t given a row','Lineups between your devices: opening a lineup on a device that hadn’t caught up no longer sends its older copy up over the changes made on your other device, and a lineup open on screen takes in changes from your other device as they arrive','Present mode keeps your subs to yourself: a lineup on a slide shows the starting players and the bench names, without the planned substitutions (no ▲ 60′ under a player, no “on 60′” on the bench)','Players from other teams are listed first: playing or training down, then up, then the team’s own squad — in Matchday squads, Training groups and when taking attendance','Removing a player: the ✕ beside a player in My squad now takes them off everywhere for every coach (Squads, Training groups, Stats, attendance, IDPs and lineups still to be played) — before, they came straight back. Squads → Players has a ✕ on each row too. Undo is on the message that pops up','New areas and grids are drawn in white instead of yellow','Each dividing line in a grid can have its own colour: tap the line’s square handle (it turns blue), then pick a colour. Tap the handle again to colour the whole area — that changes the outline and any lines you haven’t coloured yourself']},
+    {v:'4.18', d:'27 Nov 2026', t:'Grids: white, and a colour for each line', n:['The match clock on the video scoreboard shows the seconds too (e.g. 23:14), like on TV','Training attendance counts from when a player joined: a new signing isn’t marked absent for sessions before they were at the club. A player’s Joined date is set when they’re added to a squad and can be changed in Squads → Players (players already in a squad count from the first session they were ticked at)','Taking attendance shows just the names — the faint sessions count beside each player is gone (it’s in Stats → Training attendance)','A new pitch layout for finishing drills: 18-yard box (wide areas) — the box to scale with room out wide for crosses and cut-backs (64 × 36 m), the goal at the bottom','Players who play up or down in a game stay in their own team: a lineup no longer adds them to that team’s squad (they were showing in its Training attendance, Squads and My squad). Ones already added are put back in their own team','Training attendance lists the team’s own squad only — players from other teams who trained or played with them (up or down) aren’t given a row','Lineups between your devices: opening a lineup on a device that hadn’t caught up no longer sends its older copy up over the changes made on your other device, and a lineup open on screen takes in changes from your other device as they arrive','Present mode keeps your subs to yourself: a lineup on a slide shows the starting players and the bench names, without the planned substitutions (no ▲ 60′ under a player, no “on 60′” on the bench)','Players from other teams are listed first: playing or training down, then up, then the team’s own squad — in Matchday squads, Training groups and when taking attendance','Removing a player: the ✕ beside a player in My squad now takes them off everywhere for every coach (Squads, Training groups, Stats, attendance, IDPs and lineups still to be played) — before, they came straight back. Squads → Players has a ✕ on each row too. Undo is on the message that pops up','New areas and grids are drawn in white instead of yellow','Each dividing line in a grid can have its own colour: tap the line’s square handle (it turns blue), then pick a colour. Tap the handle again to colour the whole area — that changes the outline and any lines you haven’t coloured yourself']},
     {v:'4.17', d:'26 Nov 2026', t:'Fixes', n:['The Home page, Settings and the welcome screen now say HUFC Season Planner','Club library: opening a session straight after the planner starts no longer keeps your work on this device only — it goes to the club library as usual','Lineups: a new lineup you open and leave without changing anything isn’t saved (no more empty “Untitled lineup”s)','Undo: the Undo message goes away when you move to another screen, so it can’t change something you’re no longer looking at','Match videos: one opened from a lineup or pre-game and closed with nothing in it isn’t kept','Saved practices: when a practice’s time comes from another session, the card says which session','Start time: typing just an hour reads as the evening on weeknights (“8” is 8:00pm, “7” is 7:00pm); on Saturdays and Sundays 8–11 are mornings','Saved practices: changing the colours of the players in a drawing makes it a new saved practice']},
     {v:'4.16', d:'25 Nov 2026', t:'Shot, pass and possession maps', n:['Match video Stats: a shot map, pass map and possession map under Veo’s stats, from Veo’s match events (Total / 1st half / 2nd half change them too), shown the way it was played, like the video (in the 2nd half HUFC attack the other way)','Shot map: both teams, an arrow for where each shot went — into the net for a goal, to where the keeper saved it, dashed for a miss, and a short bar where a shot was blocked (worked out from Veo’s ball tracking). Tap a shot to play it','Shot map filters: both teams or one, the result (goals, saved, woodwork, missed, blocked) and one player. “Woodwork”: the ball reached the goal between the posts, didn’t go in and stayed in play','Shot or cross: Veo sometimes logs a cross as a shot. Likely crosses (hit from out wide, or the ball set off across the box) show faded with a “?” — tap one to play it and mark it as a shot or a cross (any shot can be changed). Crosses come off the shot map and the Shots number, and stay with the match video; “Crosses” lists them to undo','Fix arrow: tap a shot, press Fix arrow and tap or drag on the pitch to where the ball really went (Veo’s ball tracking can lose a high ball in a crowded box). Kept with the match video; Back to Veo’s undoes it','Change a shot’s result: tap it and pick Missed, Woodwork, Blocked or Saved (goals stay as Veo has them; Veo’s own is marked, pick it to undo). Kept with the match video','Goals Veo logged without a shot now go on the shot map too, from where the ball tracking shows they were hit; Move shot: tap a shot and tap or drag to where it was really taken from','Pass map: an arrow for every pass from where it was played to where it was received (missed ones dashed, with a little red x where they ended), for either team, and for one player picked by name','Pass map and possession map: their own Full game / 1st half / 2nd half buttons (each half drawn the way it was played)','Possession map: where the team had the ball, in thirds and left / centre / right','Fixed: tapping the team, half, result or player on the shot, pass or possession map no longer sends the match stats back to the top','When a goal goes in on the match video, a GOAL! banner in the scoring team’s colours sweeps over the scoreboard with the club and scorer, then pulls away to show the new score','A scoreboard on the match video (top left): both clubs, the score at that moment of the match (it goes up as each goal goes in, from Veo’s goals or the goals you tagged) and the match minute. The Score button beside Mini map turns it off or on','Attendance for a combined session (e.g. U18s, U20s and U23s together): the session shows the total of everyone there and each age group’s count, the Players box fills in with the total, and each group’s ticks are kept while you switch between them in the attendance window (Save saves them all)','Two or more coaches can work on one session at the same time without interrupting each other: their changes appear straight away, and only the part they changed is redrawn — what you’re in the middle of (an animation playing, a step you’re on, something picked, a box you’re typing in) carries on and catches up with their change the moment you stop. Undo still works after their changes come in, and the page no longer jumps','Saved practices stay yours: two identical copies (yours and another coach’s) are no longer tidied into one — that let each planner take its own copy off, so both went (how Arrival activities, ATT vs DEF and Transfer rondo were lost). Practices and boards are saved only from your own sessions and pre-games (a collaborator’s planner no longer saves copies under their name), and a practice in your session whose saved copy went is saved again as yours','Saved boards: one board per name, phase and team — a board in a pre-game with the same name as one of your saved boards updates it (your boards already saved twice were merged, keeping the newest)','Fixes from a full check of the week: the shot map starts fresh each time a match video opens (leaving part-way through fixing an arrow no longer stops taps working); a shirt number two players share shows both names; a match whose Veo video has no ball tracking doesn’t fetch the mini map again every time; boards in your pre-games are gathered into Saved boards when the planner starts (they were only gathered when Saved boards was opened); left-over code from the player cards removed; the program opens Veo’s maps without waiting for the running stats (program 1.6.21)','The Windows program keeps the ball’s full path with the mini map, for the shot arrows (a match whose mini map came before gets it again once, at the next Veo stats)']},
     {v:'4.15', d:'24 Nov 2026', t:'Veo stats in the match video', n:['Match video: Get Veo stats brings the game in from Veo — the halves marked, Veo’s goals and shots on the timeline and in Tags (tap one to watch it), and the team stats','Stats: the score with both clubs’ logos, Total / 1st half / 2nd half, and one bar a stat (us against them) for goals, shots on target, shots, possession, set pieces, defending and discipline','Mini map: after the stats, the Windows program also brings in Veo’s player positions (2–3 minutes, in the background) — a see-through mini map over the video, top right, that moves with it (Mini map turns it on and off; it’s kept on that computer)','Fixed: the mini map had the two flanks swapped, and went blank where Veo’s positions hadn’t all come through (the program now gets it in about a minute — four Veo pages at once, without loading Veo’s video — and keeps going by itself until it has the whole game)','Fixed: pressing Veo stats ✓ again could empty the Stats tab when Veo sent only part of the stats (what was there now stays, and the stats load properly in the background)','Works from the match’s Veo link or Veo’s download link. The Windows program signs in to Veo once (a Veo window opens the first time)','Changing a player in Squads now goes everywhere: a new number or position goes into every lineup and squad where it was blank or the old one, and a new name follows through lineups, match videos, IDPs, training days and attendance','The match video’s top is laid out as a scoreboard: Home and the buttons in one row, then a black bar with both crests, the teams and the score, then Lineup and Pre-game','The match video is a page of its own (the home page behind it no longer shows its scrollbar)','Fixed: messages were half hidden under the Windows program’s title bar','Fixed: closing the planner while Veo stats were coming in kept the program running without a window, so it wouldn’t open again']},
