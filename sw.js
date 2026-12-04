@@ -1,9 +1,11 @@
 /* HUFC Session Planner — keeps the planner on the phone so it opens with no signal */
-const VERSION = 'B-291faa5d';
+const VERSION = 'B-ff308394';
 const CACHE = 'hufc-' + VERSION;
-const FILES = ["./", "index.html", "lib-pdf.js", "lib-pdffonts.js", "lib-pptx.js", "logos.json", "manifest.webmanifest", "apple-touch-icon.png", "icon-180.png", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
+const FILES = ["index.html", "lib-pdf.js", "lib-pdffonts.js", "lib-pptx.js", "logos.json", "manifest.webmanifest", "apple-touch-icon.png", "icon-180.png", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
+/* an update only downloads the files that changed: each file is checked with the website ("no-cache" asks whether it's
+   still the same, and an unchanged one isn't downloaded again), instead of downloading every file afresh each time */
 self.addEventListener('install', function(e){
-  e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(FILES.map(function(f){ return new Request(f, {cache:'reload'}); })); }).then(function(){ return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(FILES.map(function(f){ return new Request(f, {cache:'no-cache'}); })); }).then(function(){ return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function(e){
   e.waitUntil(caches.keys().then(function(keys){
