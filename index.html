@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261204135247">
+<meta name="hufc-build" content="20261206082235">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -10360,7 +10360,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   window.addEventListener('afterprint', function(){ pitch3dPrint(false); });
 
   function practiceThumb(p, opts){
-    if(!p.showDiagram) return '<div class="thumb-notes">Notes only</div>';
+    if(!p.showDiagram) return (p.clips || []).length && !practiceHasContent(p) ? '<div class="thumb-notes">▶ Video clip</div>' : '<div class="thumb-notes">Notes only</div>';
     if(p.pic && p.pic.src) return '<img class="thumb-pic" alt="" src="' + String(p.pic.src).replace(/"/g, '&quot;') + '">';
     const u = 't' + (++thumbSeq), lc = p.lineColor || '#ffffff';
     let defs = grassPattern('g' + u, p.grass) +
@@ -11298,7 +11298,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* a copy of a saved board for a pre-game */
   function pgbCopy(e){
     const c = JSON.parse(JSON.stringify(e.practice));
-    c.id = newId(); c.pgbId = e.libId; c.clips = []; delete c.lineup; delete c.libId; delete c.libHash; delete c.pgbTpl;
+    c.id = newId(); c.pgbId = e.libId; c.clips = JSON.parse(JSON.stringify(c.clips || [])); delete c.lineup; delete c.libId; delete c.libHash; delete c.pgbTpl;
     c.pgbHash = e.k || pgbKey(e.practice);
     (c.notes || []).forEach(function(f){ f.id = newId(); });
     if(c.lineup === undefined && c.showDiagram === undefined) c.showDiagram = true;
@@ -11336,7 +11336,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgbCard(e, actions){
     const card = libraryCard(e, {actions:actions});
     const chip = card.querySelector('.lib-chips .chip');
-    if(chip) chip.textContent = pgbPhaseName(e.practice.phase) || 'Board';
+    if(chip) chip.textContent = pgbPhaseName(e.practice.phase) || ((e.practice.clips || []).length ? 'Video' : 'Board');
+    /* a board that's just clips: say which */
+    const cl = (e.practice.clips || []).filter(function(x){ return x; });
+    if(cl.length){ const nm2 = card.querySelector('.lib-name'); if(nm2) nm2.parentNode.insertBefore(h('div', {class:'lib-src pgb-clips', text:'▶ ' + cl.map(function(x){ return clean(x.title) || clean(x.name) || 'Video clip'; }).join(' · ')}), nm2.nextSibling); }
     const nm = card.querySelector('.lib-name'); if(nm && !clean(e.practice.name)) nm.textContent = 'Untitled board';
     return card;
   }
@@ -11429,11 +11432,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
 
   /* every pre-game board is kept in Saved boards (like practices in Saved practices) */
-  function pgbKey(d){ const c = JSON.parse(JSON.stringify(d || {})); delete c.pgbId; delete c.pgbHash; delete c.pgbTpl; delete c.clips; delete c.lineup; return practiceKey(c); }
+  function pgbKey(d){
+    const c = JSON.parse(JSON.stringify(d || {})), clips = (c.clips || []).map(function(x){ return x && (x.id || x.url || x.local) || ''; }).filter(Boolean);
+    delete c.pgbId; delete c.pgbHash; delete c.pgbTpl; delete c.clips; delete c.lineup;
+    if(clips.length && !practiceHasContent(c)) c.clipIds = clips;   /* a board that's just video clips: which clips make it */
+    return practiceKey(c);
+  }
+  function pgbClipsOnly(d){ return !!(d && d.clips && d.clips.length && !practiceHasContent(d)); }
   function pgbHasContent(d){
     if(!d || (d.lineup && !d.showDiagram)) return false;
     if(d.pgbTpl && pgbKey(d) === d.pgbTpl) return false;   /* a new pre-game's starting board, not changed yet */
-    return practiceHasContent(d) || !!(d.anim && d.anim.steps && d.anim.steps.length > 1);
+    return practiceHasContent(d) || !!(d.anim && d.anim.steps && d.anim.steps.length > 1) || !!(d.clips && d.clips.length);
   }
   function pgbUpsert(plan, lib){
     let n = 0, byKey = null; const seen = {};
@@ -11449,7 +11458,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       let id = d.pgbId, cur = id ? lib.items[id] : null;
       if(id && seen[id]){ id = null; cur = null; }           /* a second copy of a saved board in the same pre-game: its own board once changed */
       else if(id) seen[id] = 1;
-      if(id && lib.removed[id] && !cur){ if(lib.removed[id] !== 'merged') return; id = null; }   /* taken off Saved boards: stays off (merged into a same-named board: find that one) */
+      if(id && lib.removed[id] && !cur){
+        /* (a board that's just clips, taken off before boards kept their clips — it was saved empty then: it can come back) */
+        const old = pgbClipsOnly(d) && (lib.removed[id] === true || (+lib.removed[id] > 1 && +lib.removed[id] < 1796515200000));
+        if(lib.removed[id] !== 'merged' && !old) return;
+        id = null;
+      }   /* taken off Saved boards: stays off (merged into a same-named board: find that one) */
       if(cur){
         if((cur.k || pgbKey(cur.practice)) === key){ d.pgbHash = key; return; }  /* no change */
         /* changed here since it last matched the saved board? (a copy the saved board has since moved on from stays as it is) */
@@ -11472,7 +11486,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         else id = newId();
       }
       const snap = practiceSnapshot(d);
-      snap.clips = []; delete snap.lineup; delete snap.pgbId; delete snap.pgbHash; delete snap.pgbTpl; delete snap.libId; delete snap.libHash;
+      snap.clips = JSON.parse(JSON.stringify(d.clips || [])); delete snap.lineup; delete snap.pgbId; delete snap.pgbHash; delete snap.pgbTpl; delete snap.libId; delete snap.libHash;
       const e = {libId:id, practice:snap, k:key, updatedAt:Date.now(), source:src, group:g, plan:pid, pgb:1};
       try{ if(cur && cur.owner) e.owner = cur.owner; else if(meIds()[0]) e.owner = meIds()[0]; }catch(x){}
       lib.items[id] = e; delete lib.removed[id]; d.pgbId = id; d.pgbHash = key;
@@ -19636,7 +19650,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.19', d:'4 Dec 2026', t:'Faster with lots of work', n:['Fixed: attendance a coach saved on a session could be undone when another coach (or your other device) saved the session from an older copy — the attendance taken last now always stays','Home, Sessions and going back to Home from a session are much quicker — with a season of work, coming back to Home took about 11 seconds on a phone, now about half a second','Saved practices shows 30 at a time (scroll down, or Show more, for the next ones) and only while that page is open, so typing in a session stays quick however many practices the club has','Opening a session is quicker (all its writing boxes are sized in one go)','A sync from the club library only redraws Home when something you can see changed, and waits while you’re scrolling or tapping','“+ From saved practices” in a session also shows 30 at a time','iPhone and iPad: an update only downloads the parts that changed (not the whole planner every time), and the club logos load the first time one is needed']},
+    {v:'4.19', d:'4 Dec 2026', t:'Faster with lots of work', n:['Pre-game boards that are just a video clip are kept in Saved boards too (with the clip), so you can add them to a new pre-game','Fixed: attendance a coach saved on a session could be undone when another coach (or your other device) saved the session from an older copy — the attendance taken last now always stays','Home, Sessions and going back to Home from a session are much quicker — with a season of work, coming back to Home took about 11 seconds on a phone, now about half a second','Saved practices shows 30 at a time (scroll down, or Show more, for the next ones) and only while that page is open, so typing in a session stays quick however many practices the club has','Opening a session is quicker (all its writing boxes are sized in one go)','A sync from the club library only redraws Home when something you can see changed, and waits while you’re scrolling or tapping','“+ From saved practices” in a session also shows 30 at a time','iPhone and iPad: an update only downloads the parts that changed (not the whole planner every time), and the club logos load the first time one is needed']},
     {v:'4.18', d:'27 Nov 2026', t:'Grids: white, and a colour for each line', n:['The match clock on the video scoreboard shows the seconds too (e.g. 23:14), like on TV','Training attendance counts from when a player joined: a new signing isn’t marked absent for sessions before they were at the club. A player’s Joined date is set when they’re added to a squad and can be changed in Squads → Players (players already in a squad count from the first session they were ticked at)','Taking attendance shows just the names — the faint sessions count beside each player is gone (it’s in Stats → Training attendance)','Print → Practices, 4 a page: each practice’s diagram and all its notes, four to an A4 page (also in Export as a PDF). Nothing is cut off: a practice with a lot written gets a taller box, two to a page','Double-tap a cone, marker or player to pick every one of them, then A− / A+ makes them all smaller or bigger together','New cones and flat markers start a little smaller','A practice a collaborator makes in your session now goes into Saved practices as their work, not yours — and one you make in someone else’s session is saved as yours. (The Warm-up, Main practice and Game a session starts with belong to whoever fills them in first.)','Fixed: the mini map on match videos sometimes drew one of our players as one of theirs (a red triangle, like the free-kick taker for the 3rd goal v Dandenong City) — Veo had him on the wrong team; the player who struck each of our shots is now always shown as ours','Fixed: printing or saving a session as a PDF on a phone squashed the pitches flat (players spilling off) — they keep their shape now','The key under a diagram names teams by colour: yellow players are Team A and black Team B (grey Team C), whichever player icon you used — no more “Team A · black”','Faster over a long session: each time a diagram was drawn again it left listeners behind that ran on every scroll and key press, so the planner slowly got slower the longer it was open. They’re cleared away now','Faster with a big club: the list of players in each team is worked out once instead of over and over while a page draws (Squads, lineups and attendance open quicker). Escape now closes the Player IDPs list and the Season calendar, like Squads and Stats','Fixed: in the moment after the planner opens, a collaborator’s unsent changes could be replaced by the coach’s copy, and a practice saved then wasn’t marked as yours','Fixed: a session or lineup could say view only to the admin or a collaborator — when it was opened before the planner knew who you were. It now unlocks itself as soon as it knows, and the admin can always change everything','A new pitch layout for finishing drills: 18-yard box (wide areas) — the box to scale with room out wide for crosses and cut-backs (64 × 36 m), the goal at the bottom','Players who play up or down in a game stay in their own team: a lineup no longer adds them to that team’s squad (they were showing in its Training attendance, Squads and My squad). Ones already added are put back in their own team','Training attendance lists the team’s own squad only — players from other teams who trained or played with them (up or down) aren’t given a row','Lineups between your devices: opening a lineup on a device that hadn’t caught up no longer sends its older copy up over the changes made on your other device, and a lineup open on screen takes in changes from your other device as they arrive','Present mode keeps your subs to yourself: a lineup on a slide shows the starting players and the bench names, without the planned substitutions (no ▲ 60′ under a player, no “on 60′” on the bench)','Players from other teams are listed first: playing or training down, then up, then the team’s own squad — in Matchday squads, Training groups and when taking attendance','Removing a player: the ✕ beside a player in My squad now takes them off everywhere for every coach (Squads, Training groups, Stats, attendance, IDPs and lineups still to be played) — before, they came straight back. Squads → Players has a ✕ on each row too. Undo is on the message that pops up','New areas and grids are drawn in white instead of yellow','Each dividing line in a grid can have its own colour: tap the line’s square handle (it turns blue), then pick a colour. Tap the handle again to colour the whole area — that changes the outline and any lines you haven’t coloured yourself']},
     {v:'4.17', d:'26 Nov 2026', t:'Fixes', n:['The Home page, Settings and the welcome screen now say HUFC Season Planner','Club library: opening a session straight after the planner starts no longer keeps your work on this device only — it goes to the club library as usual','Lineups: a new lineup you open and leave without changing anything isn’t saved (no more empty “Untitled lineup”s)','Undo: the Undo message goes away when you move to another screen, so it can’t change something you’re no longer looking at','Match videos: one opened from a lineup or pre-game and closed with nothing in it isn’t kept','Saved practices: when a practice’s time comes from another session, the card says which session','Start time: typing just an hour reads as the evening on weeknights (“8” is 8:00pm, “7” is 7:00pm); on Saturdays and Sundays 8–11 are mornings','Saved practices: changing the colours of the players in a drawing makes it a new saved practice']},
     {v:'4.16', d:'25 Nov 2026', t:'Shot, pass and possession maps', n:['Match video Stats: a shot map, pass map and possession map under Veo’s stats, from Veo’s match events (Total / 1st half / 2nd half change them too), shown the way it was played, like the video (in the 2nd half HUFC attack the other way)','Shot map: both teams, an arrow for where each shot went — into the net for a goal, to where the keeper saved it, dashed for a miss, and a short bar where a shot was blocked (worked out from Veo’s ball tracking). Tap a shot to play it','Shot map filters: both teams or one, the result (goals, saved, woodwork, missed, blocked) and one player. “Woodwork”: the ball reached the goal between the posts, didn’t go in and stayed in play','Shot or cross: Veo sometimes logs a cross as a shot. Likely crosses (hit from out wide, or the ball set off across the box) show faded with a “?” — tap one to play it and mark it as a shot or a cross (any shot can be changed). Crosses come off the shot map and the Shots number, and stay with the match video; “Crosses” lists them to undo','Fix arrow: tap a shot, press Fix arrow and tap or drag on the pitch to where the ball really went (Veo’s ball tracking can lose a high ball in a crowded box). Kept with the match video; Back to Veo’s undoes it','Change a shot’s result: tap it and pick Missed, Woodwork, Blocked or Saved (goals stay as Veo has them; Veo’s own is marked, pick it to undo). Kept with the match video','Goals Veo logged without a shot now go on the shot map too, from where the ball tracking shows they were hit; Move shot: tap a shot and tap or drag to where it was really taken from','Pass map: an arrow for every pass from where it was played to where it was received (missed ones dashed, with a little red x where they ended), for either team, and for one player picked by name','Pass map and possession map: their own Full game / 1st half / 2nd half buttons (each half drawn the way it was played)','Possession map: where the team had the ball, in thirds and left / centre / right','Fixed: tapping the team, half, result or player on the shot, pass or possession map no longer sends the match stats back to the top','When a goal goes in on the match video, a GOAL! banner in the scoring team’s colours sweeps over the scoreboard with the club and scorer, then pulls away to show the new score','A scoreboard on the match video (top left): both clubs, the score at that moment of the match (it goes up as each goal goes in, from Veo’s goals or the goals you tagged) and the match minute. The Score button beside Mini map turns it off or on','Attendance for a combined session (e.g. U18s, U20s and U23s together): the session shows the total of everyone there and each age group’s count, the Players box fills in with the total, and each group’s ticks are kept while you switch between them in the attendance window (Save saves them all)','Two or more coaches can work on one session at the same time without interrupting each other: their changes appear straight away, and only the part they changed is redrawn — what you’re in the middle of (an animation playing, a step you’re on, something picked, a box you’re typing in) carries on and catches up with their change the moment you stop. Undo still works after their changes come in, and the page no longer jumps','Saved practices stay yours: two identical copies (yours and another coach’s) are no longer tidied into one — that let each planner take its own copy off, so both went (how Arrival activities, ATT vs DEF and Transfer rondo were lost). Practices and boards are saved only from your own sessions and pre-games (a collaborator’s planner no longer saves copies under their name), and a practice in your session whose saved copy went is saved again as yours','Saved boards: one board per name, phase and team — a board in a pre-game with the same name as one of your saved boards updates it (your boards already saved twice were merged, keeping the newest)','Fixes from a full check of the week: the shot map starts fresh each time a match video opens (leaving part-way through fixing an arrow no longer stops taps working); a shirt number two players share shows both names; a match whose Veo video has no ball tracking doesn’t fetch the mini map again every time; boards in your pre-games are gathered into Saved boards when the planner starts (they were only gathered when Saved boards was opened); left-over code from the player cards removed; the program opens Veo’s maps without waiting for the running stats (program 1.6.21)','The Windows program keeps the ball’s full path with the mini map, for the shot arrows (a match whose mini map came before gets it again once, at the next Veo stats)']},
@@ -21072,6 +21086,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function pgSize(n){ return n > 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n > 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB'; }
   /* a file clip is only deleted from the browser once no plan uses it any more (after the undo window) */
+  function clipInLibrary(s){ try{ return !!s && (hufcStore.getItem(LIB_KEY) || '').indexOf(s) !== -1; }catch(e){ return true; } }   /* a clip a saved board still uses */
   function pgForget(id, local){
     if(local){
       setTimeout(function(){
@@ -21079,6 +21094,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           for(let i = 0; i < hufcStore.length; i++){
             const k = hufcStore.key(i);
             if(k && (k.indexOf(LS_PREFIX) === 0 || k.indexOf(TG_PRE + 'clip-') === 0) && (hufcStore.getItem(k) || '').indexOf(local) !== -1) return;
+            if(i === 0 && clipInLibrary(local)) return;
           }
         }catch(e){ return; }
         if(window.hufcDesktop && window.hufcDesktop.deleteVideo) window.hufcDesktop.deleteVideo(local);
@@ -21400,6 +21416,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         for(let i = 0; i < hufcStore.length; i++){
           const k = hufcStore.key(i);
           if(k && (k.indexOf(LS_PREFIX) === 0 || k.indexOf(TG_PRE + 'clip-') === 0) && (hufcStore.getItem(k) || '').indexOf(aid) !== -1) return;
+            if(i === 0 && clipInLibrary(aid)) return;
         }
         const assets = window.__HUFC_ASSETS ? await window.__HUFC_ASSETS : null;
         if(assets) await assets.delete(aid);
@@ -21518,6 +21535,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         for(let i = 0; i < hufcStore.length; i++){
           const k = hufcStore.key(i);
           if(k && (k.indexOf(LS_PREFIX) === 0 || k.indexOf(TG_PRE + 'clip-') === 0) && (hufcStore.getItem(k) || '').indexOf(local) !== -1) return;
+            if(i === 0 && clipInLibrary(local)) return;
         }
       }catch(e){ return; }
       if(window.hufcDesktop && window.hufcDesktop.deletePicture) window.hufcDesktop.deletePicture(local);
@@ -22382,7 +22400,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     setTimeout(async function(){
       try{ if(stillUsed && stillUsed()) return; }catch(e){ return; }
       /* another match or plan still plays from this copy (e.g. a second match with the very same video): it stays */
-      try{ for(let i = 0; i < hufcStore.length; i++){ const k = hufcStore.key(i); if(k && (k.indexOf(MV_PREFIX) === 0 || k.indexOf(LS_PREFIX) === 0) && (hufcStore.getItem(k) || '').indexOf(drive.id) !== -1) return; } }catch(e){ return; }
+      try{ for(let i = 0; i < hufcStore.length; i++){ const k = hufcStore.key(i); if(k && (k.indexOf(MV_PREFIX) === 0 || k.indexOf(LS_PREFIX) === 0) && (hufcStore.getItem(k) || '').indexOf(drive.id) !== -1) return;
+            if(i === 0 && clipInLibrary(drive.id)) return; } }catch(e){ return; }
       if(driveDesk()){ try{ await window.hufcDesktop.gdrive.remove(drive.id); }catch(e){} }
       else if(driveWebToken()){ try{ await driveWebApi('DELETE', 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(drive.id)); }catch(e){} }
     }, 15000);
@@ -22399,6 +22418,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         for(let i = 0; i < hufcStore.length; i++){
           const k = hufcStore.key(i);
           if(k && (k.indexOf(LS_PREFIX) === 0 || k.indexOf(TG_PRE + 'clip-') === 0) && (hufcStore.getItem(k) || '').indexOf(drive.id) !== -1) return;
+            if(i === 0 && clipInLibrary(drive.id)) return;
         }
       }catch(e){ return; }
       if(driveDesk()){ try{ await window.hufcDesktop.gdrive.remove(drive.id); }catch(e){} }
