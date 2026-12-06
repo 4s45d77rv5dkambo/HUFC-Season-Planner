@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261207103535">
+<meta name="hufc-build" content="20261207104130">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1542,6 +1542,15 @@ html.view-home #home{display:grid; grid-template-columns:248px minmax(0, 1fr); a
 .hs-fold{padding:0 34px 0 12px;}   /* (room on the right for the ▾) */
 .hs-fold > span{min-width:0; overflow:hidden; text-overflow:ellipsis;}
 .hs-fold b{flex:0 0 auto;}
+/* with the team pill: a touch smaller and tighter, so the words fit as well */
+.hs-fold:has(> b){gap:6px; padding:0 30px 0 10px; font-size:15.5px; letter-spacing:.03em;}
+.hs-fold:has(> b) > svg:first-child{width:16px; height:16px; flex:0 0 auto;}
+.hs-fold:has(> b) > svg:last-child{right:9px;}
+.hs-fold:has(> b) b{font-size:13px; padding:1px 6px; letter-spacing:.02em;}
+/* a narrow side bar: without the folder picture, then a little smaller (the button measures itself) */
+.hs-fold{container-type:inline-size;}
+@container (max-width:150px){ .hs-fold:has(> b) > svg:first-child{display:none;} }
+@container (max-width:128px){ .hs-fold:has(> b) > span{font-size:14px; letter-spacing:.01em;} .hs-fold:has(> b) b{font-size:12px; padding:1px 5px;} }
 .hs-new-wrap{margin-bottom:8px;}
 .hs-fold-wrap{margin:8px 0 2px;}
 @media (max-width:760px){
