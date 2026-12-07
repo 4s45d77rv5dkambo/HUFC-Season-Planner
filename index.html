@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208100000">
+<meta name="hufc-build" content="20261208100637">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1357,6 +1357,9 @@ html.view-home #home.hs-classic{display:block; max-width:1100px; margin:16px aut
 /* + From video library (pre-game boards) */
 .modal .modal-box.se-form-box:has(.vl-pk){width:min(920px, calc(100vw - 32px)) !important; max-width:none !important;}
 .vl-pk-tools{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;}
+.vl-pk-srcs{margin:0 0 10px; align-self:flex-start; width:max-content; max-width:100%;}
+.vl-pk-tools .vl-pk-ph[hidden]{display:none;}
+.vl-pk-card .vl-mthumb .vl-mt{font-size:14px; bottom:7px; left:8px;}
 .vl-pk-tools .vl-pk-q{flex:1 1 260px; margin:0;}
 .vl-pk-tools .vl-pk-ph{flex:0 1 240px; margin:0;}
 .vl-pk-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; max-height:min(58vh, 560px); overflow:auto; padding:2px;}
@@ -10900,7 +10903,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     vlSrcBar(all.length, mcAll.length);
     document.getElementById('vlPhases').style.display = mc ? 'none' : ''; document.getElementById('vlTags').style.display = mc ? 'none' : '';
     const intro = document.querySelector('.vl-intro');
-    if(intro) intro.textContent = mc ? 'Every clip cut from a match video, in one place — tap one and its match opens right at that clip, ready to play, draw on, share or add to a pre-game.'
+    if(intro) intro.textContent = mc ? 'Every clip cut from a match video, in one place — tap one to watch it, add it to a pre-game, or open it in its match video to draw on it.'
                                      : 'Short clips from any game, any year — build-up solutions, passing combinations, pressing triggers… Every coach at the club can watch them and add their own.';
     if(mc){ vlRenderMatch(mcAll); return; }
     vlFillSel('vlTeam', [['', 'All teams']].concat(AGE_GROUPS.map(function(g){ return [g, g]; })), vlState.team);
@@ -11061,16 +11064,43 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const c = x.c, len = Math.max(0, (+c.end || 0) - (+c.start || 0));
     const thumb = h('div', {class:'vl-thumb vl-mthumb'});
     const play = h('span', {class:'vl-play'}); play.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5.5 L19 12 L8 18.5 Z" fill="currentColor"/></svg>';
-    thumb.append(x.min ? h('span', {class:'vl-ph', style:'--c:#0d0e0f', text:x.min}) : null, play, h('span', {class:'vl-dur', text:vlDur(len) || '0:01'}), h('span', {class:'vl-mt', text:x.short}));
+    thumb.append(h('span', {class:'vl-ph', style:'--c:#0d0e0f', text:'Match clip' + (x.min ? ' · ' + x.min : '')}), play, h('span', {class:'vl-dur', text:vlDur(len) || '0:01'}));
     const marks = (c.marks || []).length;
-    const card = h('button', {type:'button', class:'vl-card', title:'Watch this clip (its match video opens at it)'}, thumb,
+    const card = h('button', {type:'button', class:'vl-card', title:'Watch this clip'}, thumb,
       h('div', {class:'vl-body'},
         h('div', {class:'vl-t', text:clean(c.name) || 'Clip'}),
         x.players.length ? h('div', {class:'vl-ctags'}, x.players.slice(0, 4).map(function(p){ return h('span', {text:p}); })) : null,
         clean(c.note) ? h('div', {class:'vl-desc', text:c.note}) : null,
-        x.iso || x.team ? h('div', {class:'vl-from', text:[x.iso ? vlDate(x.iso) : '', x.team].filter(Boolean).join(' · ')}) : null,
+        h('div', {class:'vl-from', text:vlMcFrom(x)}),
         h('div', {class:'vl-by', text:[c.at ? 'Cut ' + vlAgo(c.at) : '', marks ? (marks === 1 ? '1 drawing' : marks + ' drawings') : '', (c.boards || []).length ? 'On a pre-game' : ''].filter(Boolean).join(' · ') || 'From a match video'})));
-    card.addEventListener('click', function(){ vlMcOpen(x.key, c.id); });
+    card.addEventListener('click', function(){ vlMcView(x); });
+    vlMcThumb(x, thumb);
+    /* on a computer: rest the mouse on the card and the clip plays in it, silently (like a club clip) */
+    let hv = null, ht = 0, hr = null;
+    card.addEventListener('mouseenter', function(){
+      clearTimeout(ht);
+      ht = setTimeout(function(){
+        vlMcSrc(x).then(function(r){
+          if(!r || hv || !card.matches(':hover')){ if(r && r.revoke) try{ URL.revokeObjectURL(r.url); }catch(e){} return; }
+          hr = r;
+          hv = h('video', {class:'vl-hov', src:r.url, playsinline:true, loop:!r.seg, preload:'auto'}); hv.muted = true;
+          if(r.seg){
+            const s = r.seg;
+            hv.addEventListener('loadedmetadata', function(){ try{ hv.currentTime = s.from; }catch(e){} });
+            hv.addEventListener('timeupdate', function(){ if(hv && hv.currentTime >= s.to) hv.currentTime = s.from; });
+          }
+          const pic = thumb.querySelector('img');
+          thumb.insertBefore(hv, pic ? pic.nextSibling : thumb.firstChild);
+          thumb.classList.add('hov');
+          hv.play().catch(function(){});
+        });
+      }, 300);
+    });
+    card.addEventListener('mouseleave', function(){
+      clearTimeout(ht); thumb.classList.remove('hov');
+      if(hv){ try{ hv.pause(); hv.removeAttribute('src'); hv.load(); }catch(e){} hv.remove(); hv = null; }
+      if(hr && hr.revoke){ try{ URL.revokeObjectURL(hr.url); }catch(e){} } hr = null;
+    });
     return card;
   }
   /* opens the match video, on its Clips, and plays the clip as soon as the match's video is there */
@@ -11089,6 +11119,168 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       showToast('Open this match’s video to watch “' + (clean(c.name) || 'the clip') + '” · it’s under Clips');
     };
     if(!c0.virtual) anClipUrl(c0).then(function(u){ own = u; go(); }).catch(go); else go();
+  }
+  /* ---------- v4.23: a match clip on its own, like a club library clip ---------- */
+  function vlMcDrawn(c){ return (c.marks || []).some(function(k){ return k && k.shapes && k.shapes.length; }); }
+  /* the match's video on this device (or on Google Drive), without opening the match */
+  async function vlMcMatchUrl(x){
+    const m = x.m;
+    if(anFiles[x.key] && anFiles[x.key].url) return anFiles[x.key].url;
+    if(anDesk()){ let fp = null; try{ fp = hufcStore.getItem(AN_PATH_PREFIX + m.id); }catch(e){} if(fp) return anFileUrl(fp); }
+    let b = null; try{ b = await pgMedia.get('mvf-' + m.id); }catch(e){}
+    if(!b){ try{ b = await anDlBlob(m.id); }catch(e){} }
+    if(b){ const u = URL.createObjectURL(b); anFiles[x.key] = {url:u, name:((m.analysis || {}).file || {}).name || 'video'}; return u; }
+    try{ const d = (m.drive && !driveGone[m.drive.id] && m.drive) || driveSameVideo(m); const u = driveStreamUrl(d); if(u) return u; }catch(e){}
+    return '';
+  }
+  /* what plays: the drawn version (made when it went on a pre-game or was shared), the clip's own file, or that stretch of the match */
+  async function vlMcSrc(x){
+    const c = x.c, drawn = vlMcDrawn(c);
+    if(drawn && c.bakeStamp){
+      try{ if(c.bakeStamp === anMarksStamp(JSON.parse(JSON.stringify(c)))){ const b = await pgMedia.get('anb-' + c.id); if(b) return {url:URL.createObjectURL(b), revoke:true}; } }catch(e){}
+    }
+    let own = '';
+    if(!c.virtual){ try{ own = await anClipUrl(c) || ''; }catch(e){} }
+    if(own && !drawn) return {url:own};
+    const mu = await vlMcMatchUrl(x);
+    const from = Math.max(0, +c.start || 0), to = Math.max(from + 0.5, +c.end || from + 10);
+    if(mu) return {url:mu, seg:{from:from, to:to}, nodraw:drawn};
+    if(own) return {url:own, nodraw:drawn};
+    return null;
+  }
+  function vlMcView(x){
+    const c = x.c, name = clean(c.name) || 'Clip';
+    const player = h('div', {class:'vl-player'}, h('div', {class:'pg-clip-missing', text:'Loading the clip…'}));
+    const box = h('div', {class:'modal-box vl-view', role:'dialog', 'aria-modal':'true', 'aria-label':name});
+    const wrap = h('div', {class:'modal vl-modal'}, box);
+    let made = '';
+    const close = function(){ try{ player.querySelectorAll('video').forEach(function(z){ z.pause(); }); }catch(e){} player.innerHTML = ''; if(made){ try{ URL.revokeObjectURL(made); }catch(e){} made = ''; } closeModal(wrap); setTimeout(function(){ wrap.remove(); }, 200); document.removeEventListener('keydown', esc, true); };
+    const esc = function(e){ if(e.key === 'Escape'){ e.stopPropagation(); close(); } };
+    const toMatch = function(){ close(); vlMcOpen(x.key, c.id); };
+    const marks = (c.marks || []).filter(function(k){ return k && k.shapes && k.shapes.length; }).length;
+    const noDraw = h('div', {class:'vl-wait', hidden:true, text:'Playing without its drawings here · they show in the match video, and on a pre-game once it’s added'});
+    const info = h('div', {class:'vl-info'},
+      h('h3', {text:name}),
+      h('span', {class:'vl-chip', style:'--c:#0d0e0f'}, h('i'), 'Match video clip' + (x.min ? ' · ' + x.min : '')),
+      x.players.length ? h('div', null, h('div', {class:'vl-lbl', text:'Players'}), h('div', {class:'vl-ctags'}, x.players.map(function(p){ return h('span', {text:p}); }))) : null,
+      clean(c.note) ? h('div', null, h('div', {class:'vl-lbl', text:'Description'}), h('div', {class:'vl-look', text:c.note})) : null,
+      h('div', null, h('div', {class:'vl-lbl', text:'From'}), h('div', {text:[x.title, x.iso ? vlDate(x.iso) : '', x.team].filter(Boolean).join(' · ')})),
+      h('div', null, h('div', {class:'vl-lbl', text:'Cut'}), h('div', {text:[c.at ? vlAgo(c.at) : '', marks ? (marks === 1 ? '1 drawing' : marks + ' drawings') : '', (c.boards || []).length ? 'On ' + c.boards.map(function(b){ return b.name; }).join(', ') : ''].filter(Boolean).join(' · ') || 'From a match video'})),
+      noDraw,
+      h('div', {class:'vl-acts'},
+        h('button', {type:'button', class:'btn btn-primary', text:'Add to a pre-game', onclick:function(){ vlMcToPregame(x); }}),
+        h('button', {type:'button', class:'btn', text:'Open in match video', onclick:toMatch})));
+    box.append(h('button', {type:'button', class:'vl-x', 'aria-label':'Close', text:'✕', onclick:close}), player, info);
+    wrap.addEventListener('click', function(e){ if(e.target === wrap) close(); });
+    document.addEventListener('keydown', esc, true);
+    document.body.appendChild(wrap); openModal(wrap);
+    vlMcSrc(x).then(function(r){
+      if(!wrap.isConnected) { if(r && r.revoke) try{ URL.revokeObjectURL(r.url); }catch(e){} return; }
+      player.innerHTML = '';
+      if(!r){
+        player.appendChild(h('div', {class:'pg-clip-missing'}, 'This clip’s match video isn’t on this device yet. ', h('a', {href:'#', text:'Open it in the match video', onclick:function(e){ e.preventDefault(); toMatch(); }})));
+        return;
+      }
+      if(r.revoke) made = r.url;
+      const pv = pgVideo(r.url, name, r.seg || null);
+      player.appendChild(pv);
+      if(r.nodraw) noDraw.hidden = false;
+      const v = pv.querySelector('video');
+      if(r.seg && /googleapis\.com/.test(r.url)) v.addEventListener('error', function(){ player.innerHTML = ''; player.appendChild(h('div', {class:'pg-clip-missing'}, 'Couldn’t play it from Google Drive. ', h('a', {href:'#', text:'Open it in the match video', onclick:function(e){ e.preventDefault(); toMatch(); }}))); }, {once:true});
+    });
+  }
+  /* into one of your pre-game plans (pick the pre-game and the board) */
+  function vlMcToPregame(x){
+    const c = x.c;
+    const plans = listSessions().filter(function(p){ return isPre(p.plan) && canEdit(p.plan); }).sort(function(a, b){ return (b.plan.savedAt || 0) - (a.plan.savedAt || 0); });
+    if(!plans.length){ showToast('Make a pre-game plan first (+ New → Pre-game plan), then add clips to it'); return; }
+    const pSel = h('select', {class:'set-input'}), bSel = h('select', {class:'set-input'});
+    const linked = x.m.pgId ? anPgFind(x.m.pgId) : null;
+    plans.forEach(function(p){ const op = h('option', {value:p.key, text:(sessionName(p.plan) || 'Untitled pre-game') + (clean(p.plan.meta.date) ? ' · ' + clean(p.plan.meta.date) : '')}); if(linked && linked.key === p.key) op.selected = true; pSel.appendChild(op); });
+    const boards = function(){
+      const p = plans.find(function(z){ return z.key === pSel.value; }); bSel.innerHTML = '';
+      (p ? p.plan.drills : []).forEach(function(d, i){ bSel.appendChild(h('option', {value:d.id, text:(i + 1) + '. ' + (clean(d.name) || 'Board')})); });
+    };
+    pSel.addEventListener('change', boards); boards();
+    seForm('Add to a pre-game', h('div', {class:'se-form-body vl-pick'}, h('p', {class:'vl-pk-from', style:'padding:0; margin:0 0 4px', text:'“' + (clean(c.name) || 'Clip') + '”' + (vlMcDrawn(c) ? ' · with its drawings' : '')}), seField('Pre-game plan', pSel), seField('Board', bSel)), function(close){
+      return [h('button', {type:'button', class:'btn', text:'Cancel', onclick:close}),
+        h('button', {type:'button', class:'btn btn-primary', text:'Add the clip', onclick:async function(){
+          const key = pSel.value, did = bSel.value;
+          close();
+          /* (the pre-game that's open right now: onto its board here) */
+          if(typeof storageKey !== 'undefined' && storageKey === key && state && Array.isArray(state.drills)){
+            const d0 = state.drills.find(function(z){ return z.id === did; });
+            if(d0){ if(await pgBoardAddMc(d0, x.key, c.id, true)){ showToast('Added to “' + (sessionName(state) || 'your pre-game') + '” · ' + (clean(d0.name) || 'board')); vlRender(); } return; }
+          }
+          showToast('Adding “' + (clean(c.name) || 'the clip') + '”…');
+          const r = await anClipForBoard(x.key, c.id);
+          if(!r){ showToast('Couldn’t make that clip’s video · open its match video, then add the clip again'); return; }
+          let s = null; try{ s = JSON.parse(hufcStore.getItem(key)); }catch(e){}
+          const d = s && (s.drills || []).find(function(z){ return z.id === did; });
+          if(!d){ showToast('That pre-game has changed · try again'); return; }
+          const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title};
+          try{
+            if(window.hufcDesktop && window.hufcDesktop.saveVideo){
+              const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
+              if(sv && sv.file) clip.local = sv.file; else await pgMedia.put(id, r.blob);
+            } else await pgMedia.put(id, r.blob);
+          }catch(e){ showToast('There isn’t room on this device for that clip'); return; }
+          d.clips = Array.isArray(d.clips) ? d.clips : []; d.clips.push(clip);
+          s.savedAt = Date.now();
+          try{ hufcStore.setItem(key, JSON.stringify(s)); }catch(e){ showToast('This device is out of space'); return; }
+          clubSyncSoon(); driveSoon();
+          anClipMarkBoard(x.key, c.id, {pg:s.planId || key.slice(LS_PREFIX.length), did:did, name:clean(d.name) || 'board'});
+          showToast('Added to “' + (sessionName(s) || 'your pre-game') + '” · ' + (clean(d.name) || 'board'));
+          vlRender();
+        }})];
+    });
+  }
+  /* a picture for the card, from the clip's own video (when this device has it) */
+  function vlMcFrom(x){ return [x.short, x.iso ? vlDate(x.iso) : '', x.team].filter(Boolean).join(' · '); }
+  /* a still from a video at one moment (not a black one) */
+  function vlGrabAt(url, t, cors){
+    return new Promise(function(res){
+      let done = false, k = 0;
+      const v = document.createElement('video');
+      const fin = function(r){ if(done) return; done = true; clearTimeout(tm); try{ v.removeAttribute('src'); v.load(); }catch(e){} res(r || ''); };
+      const tm = setTimeout(function(){ fin(''); }, 20000);
+      const tries = [t, t + 1.5, t + 3, Math.max(0, t - 1.5)];
+      v.addEventListener('seeked', function(){
+        try{
+          const w0 = v.videoWidth || 16, h0 = v.videoHeight || 9;
+          const s = document.createElement('canvas'); s.width = 16; s.height = 9; const sc = s.getContext('2d'); sc.drawImage(v, 0, 0, 16, 9);
+          const px = sc.getImageData(0, 0, 16, 9).data; let sum = 0; for(let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
+          if(sum / (px.length / 4) / 3 < 16 && k < tries.length - 1){ k++; v.currentTime = tries[k]; return; }
+          let out = '';
+          [[320, 0.62], [256, 0.5], [200, 0.4]].some(function(o){
+            const c = document.createElement('canvas'); c.width = o[0]; c.height = Math.round(o[0] * h0 / w0);
+            c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', o[1]); return out.length < 60000;
+          });
+          fin(out.length < 60000 ? out : '');
+        }catch(e){ fin(''); }
+      });
+      v.addEventListener('loadedmetadata', function(){ try{ v.currentTime = Math.min(t, Math.max(0, (v.duration || t) - 0.2)); }catch(e){ fin(''); } });
+      v.addEventListener('error', function(){ fin(''); });
+      try{ v.muted = true; v.preload = 'auto'; v.playsInline = true; if(cors) v.crossOrigin = 'anonymous'; v.src = url; }catch(e){ fin(''); }
+    });
+  }
+  function vlMcThumb(x, thumb){
+    const c = x.c, k = 'hufc-vlpic:mc-' + c.id + '-' + Math.round((+c.start || 0) * 10);
+    const put = function(src){ if(!src || thumb.querySelector('img')) return; const im = h('img', {alt:'', src:src}); im.addEventListener('error', function(){ im.remove(); }); thumb.insertBefore(im, thumb.firstChild); };
+    let have = ''; try{ have = localStorage.getItem(k) || ''; }catch(e){}
+    if(have){ put(have); return; }
+    if(vlPics[k]){ put(vlPics[k]); return; }
+    const len = Math.max(0.5, (+c.end || 0) - (+c.start || 0)), at = Math.min(3, len / 3);
+    vlPicQ = vlPicQ.then(async function(){
+      if(!thumb.isConnected) return;
+      let own = '', pic = '';
+      if(!c.virtual){ try{ own = await anClipUrl(c) || ''; }catch(e){} }
+      if(own) pic = await vlGrabAt(own, at);
+      if(!pic){ const mu = await vlMcMatchUrl(x); if(mu) pic = await vlGrabAt(mu, (+c.start || 0) + at, /^https?:/.test(mu)); }
+      if(!pic) return;
+      vlPics[k] = pic; try{ localStorage.setItem(k, pic); }catch(e){}
+      put(pic);
+    }).catch(function(){});
   }
   /* a clip, open: the video, what to look for, where it's from */
   function vlOpen(id){
@@ -11162,7 +11354,49 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function vlBoardPhase(ph){ return !ph ? '' : VL_PHASES.some(function(p){ return p[0] === ph; }) ? ph : /^(cor|sp|pen)/.test(ph) ? 'sp' : ''; }
   function vlPickForBoard(d){
     const all = vlAll().sort(function(a, b){ return (b.at || b.savedAt || 0) - (a.at || a.savedAt || 0); });
-    if(!all.length){ showToast('The video library is empty · add clips to it first (menu → Video library)'); return; }
+    const mcs = vlMcList().sort(function(a, b){ return (b.c.at || 0) - (a.c.at || 0); });
+    if(!all.length && !mcs.length){ showToast('The video library is empty · add clips to it first (menu → Video library), or cut clips from a match video'); return; }
+    let src = (vlState.src === 'match' && mcs.length) || !all.length ? 'match' : '';
+    const mcHad = {}; mcs.forEach(function(x){ if((x.c.boards || []).some(function(b){ return b.did === d.id; })) mcHad[x.c.id] = 1; });
+    const srcBar = h('div', {class:'vl-srcs vl-pk-srcs', role:'group', 'aria-label':'Which clips'});
+    const drawSrc = function(){
+      srcBar.innerHTML = '';
+      [['', 'Club library', all.length], ['match', 'Match video clips', mcs.length]].forEach(function(s){
+        srcBar.appendChild(h('button', {type:'button', class:'vl-sb' + (src === s[0] ? ' on' : ''), 'aria-pressed':String(src === s[0]), onclick:function(){ if(src === s[0]) return; src = s[0]; drawSrc(); ph.hidden = src === 'match'; draw(); }}, h('span', {text:s[1]}), h('small', {text:String(s[2])})));
+      });
+    };
+    let mcBusy = false;
+    const addMc = async function(x, card){
+      if(card.classList.contains('on') || mcBusy) return;
+      mcBusy = true; card.querySelector('.vl-pk-tick').textContent = 'Adding…';
+      let ok = false; try{ ok = await pgBoardAddMc(d, x.key, x.c.id); }finally{ mcBusy = false; }
+      if(!ok){ card.querySelector('.vl-pk-tick').textContent = '+ Add'; return; }
+      mcHad[x.c.id] = 1; added++;
+      card.classList.add('on'); card.querySelector('.vl-pk-tick').textContent = '✓ On the board';
+      count.textContent = added + (added === 1 ? ' clip added' : ' clips added') + ' to ' + (clean(d.name) || 'this board');
+    };
+    const drawMc = function(){
+      grid.innerHTML = '';
+      const words = clean(q.value).toLowerCase().split(/\s+/).filter(Boolean);
+      const list = mcs.filter(function(x){
+        const hay = [x.c.name, x.c.note, x.title, x.players.join(' '), x.names, x.m.them, x.team].map(function(s){ return clean(s || ''); }).join(' ').toLowerCase();
+        return words.every(function(w){ return hay.indexOf(w) >= 0; });
+      });
+      if(!list.length){ grid.appendChild(h('div', {class:'vl-pk-none', text:mcs.length ? 'No clips match' : 'No clips cut from match videos yet'})); return; }
+      list.forEach(function(x){
+        const c = x.c, len = Math.max(0, (+c.end || 0) - (+c.start || 0));
+        const thumb = h('div', {class:'vl-thumb vl-mthumb'}, h('span', {class:'vl-ph', style:'--c:#0d0e0f', text:'Match clip' + (x.min ? ' · ' + x.min : '')}), h('span', {class:'vl-dur', text:vlDur(len) || '0:01'}));
+        vlMcThumb(x, thumb);
+        const on = !!mcHad[c.id];
+        const card = h('button', {type:'button', class:'vl-pk-card' + (on ? ' on' : ''), title:on ? 'Already on this board' : 'Put this clip on the board'},
+          thumb,
+          h('div', {class:'vl-pk-t', text:clean(c.name) || 'Clip'}),
+          h('div', {class:'vl-pk-from', text:[vlMcFrom(x), vlMcDrawn(c) ? '✏ drawn' : ''].filter(Boolean).join(' · ')}),
+          h('div', {class:'vl-pk-tick', text:on ? '✓ On the board' : '+ Add'}));
+        card.addEventListener('click', function(){ addMc(x, card); });
+        grid.appendChild(card);
+      });
+    };
     const mine = vlBoardPhase(d.phase);
     const had = {}; (d.clips || []).forEach(function(c){ had[(c.kind || '') + '|' + (c.url || c.asset || c.local || c.name || '')] = 1; });
     const sig = function(o){ const v = o.v || {}; return (v.kind || '') + '|' + (v.url || v.asset || v.local || v.name || ''); };
@@ -11187,8 +11421,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       count.textContent = added + (added === 1 ? ' clip added' : ' clips added') + ' to ' + (clean(d.name) || 'this board');
     };
     const draw = function(){
+      if(src === 'match'){ drawMc(); return; }
       grid.innerHTML = '';
       const words = clean(q.value).toLowerCase().split(/\s+/).filter(Boolean);
+      if(!all.length){ grid.appendChild(h('div', {class:'vl-pk-none', text:'The club library is empty · add clips to it in the Video library'})); return; }
       const list = all.filter(function(o){ if(ph.value && o.phase !== ph.value) return false; const hay = vlHay(o); return words.every(function(w){ return hay.indexOf(w) >= 0; }); });
       if(!list.length){ grid.appendChild(h('div', {class:'vl-pk-none', text:'No clips match'})); return; }
       list.forEach(function(o){
@@ -11208,11 +11444,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       });
     };
     q.addEventListener('input', draw); ph.addEventListener('change', draw);
-    const body = h('div', {class:'se-form-body vl-pk'}, h('div', {class:'vl-pk-tools'}, q, ph), grid);
+    const body = h('div', {class:'se-form-body vl-pk'}, srcBar, h('div', {class:'vl-pk-tools'}, q, ph), grid);
     seForm('Add clips from the video library', body, function(close){
       return [count, h('button', {type:'button', class:'btn btn-primary', text:'Done', onclick:close})];
     });
-    draw();
+    q.placeholder = 'Search titles, tags, players, opponents…';
+    drawSrc(); ph.hidden = src === 'match'; draw();
   }
   /* a pop-up closes on a click outside it — but not when the mouse went down inside it (selecting text, dragging) and came up outside */
   (function(){
@@ -19960,6 +20197,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.23', d:'8 Dec 2026', t:'Match clips like any other video', n:['Video library → Match video clips: tap a clip and it opens on its own, like a club library clip — just that clip plays (with its drawings once it’s been on a pre-game), with Add to a pre-game and Open in match video','A pre-game board’s + From video library has the match video clips too (Club library | Match video clips), so they go onto a board like any other video','Match clip cards show a picture from the clip']},
     {v:'4.22', d:'8 Dec 2026', t:'Match clips in the Video library', n:['Video library → Match video clips: every clip cut from a match video, in one place — search by clip name, player, opponent or note, and filter by team and year','Tap a clip and its match video opens right at it and plays it, ready to draw on, share or add to a pre-game','The library remembers which one you used last (Club library or Match video clips)']},
     {v:'4.21', d:'7 Dec 2026', t:'Smoother on phones', n:['Typing in a practice is quicker on phones and iPads — each letter no longer redraws the run sheet, totals and practice numbers when they haven’t changed','The planner opens a little faster, and the check for duplicate saved practices now waits until your device is idle so it doesn’t hold up your first taps']},
     {v:'4.20', d:'6 Dec 2026', t:'Quicker taps', n:['Fixed: the mini map could have the teams’ colours the wrong way round for a whole half (v North Geelong, the second half) — Veo had the teams swapped; it’s now put right half by half','Match video shot map: a shot Veo logged as a goal can be changed (tap it → Result: Missed, Woodwork, Blocked or Saved) — and a shot can be made a goal','Saved practices: the same practice from the same coach saved once per team (e.g. a passing rondo under U18 and again under U20) is kept once, listed under all of those teams — the extra copies come off','A session for several teams is listed under each of them: the teams in its Squad / Group box (e.g. U18, U20, U23) — it’s in each folder, and its coach line reads “U18/20/23 – David Ambelidis”. A new session from a coach with several teams starts with all of them','Fixed: on the Home page the folder button’s yellow team pill (e.g. U18–U23) ran under the ▾','The toolbar’s buttons sit closer together, so the whole toolbar fits on a laptop screen (no more sideways scrolling or yellow pill at the bottom)','Fixed: full screen on a pre-game board’s video clip showed the video in a strip at the top — it now fills the screen','Fixed: a clip with drawings jumped back about a second at each drawing and froze on the wrong moment — it now stops right on the moment you drew on (add a clip to a pre-game again to update it there)','Fixed: a new pre-game’s starting boards (Pressure, Prevention…) could be saved over your saved boards of the same name — your Dandenong boards are back, and a starting board nobody has drawn on is never saved','Pre-game boards that are just a video clip are kept in Saved boards too (with the clip), so you can add them to a new pre-game','Going Home and opening a session, lineup or anything else is quicker: the new screen shows straight away with a very quick fade (the old slide-across animation took a picture of the whole page first, then played for about a third of a second)','Home, Sessions and Lineups read each session and lineup once and keep it until it changes, instead of reading them all again every time','Saved practices opens about three times quicker: each card’s little pitch is drawn as it comes into view, and cards out of sight aren’t drawn until you scroll to them','Opening a session lays the page out once instead of up to three times']},
@@ -21519,8 +21757,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     mute:'<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
     full:'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'
   };
-  function pgVideo(src, title){
-    const v = h('video', {src:src, playsinline:true, preload:'metadata'});
+  function pgVideo(src, title, seg){
+    const v = h('video', {src:src, playsinline:true, preload:seg ? 'auto' : 'metadata'});
+    /* (seg: just from..to of a longer video — a match clip played from its match video) */
+    const S0 = seg ? seg.from : 0;
+    const D = function(){ return seg ? Math.max(0.1, seg.to - seg.from) : (v.duration || 0); };
+    const C = function(){ return v.currentTime - S0; };
+    if(seg){
+      v.addEventListener('loadedmetadata', function(){ try{ if(v.currentTime < seg.from - 0.3 || v.currentTime > seg.to) v.currentTime = seg.from; }catch(e){} });
+      v.addEventListener('timeupdate', function(){ if(v.currentTime >= seg.to && !v.paused) v.pause(); });
+    }
     const fmt = function(t){ t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
     const play = h('button', {type:'button', class:'pg-vid-btn pg-vid-play', 'aria-label':'Play', html:PG_VID_ICON.play});
     const fill = h('span', {class:'pg-vid-fill'}), knob = h('span', {class:'pg-vid-knob'});
@@ -21531,16 +21777,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const bar = h('div', {class:'pg-vid-bar'}, play, seek, time, snd, full);
     const wrap = h('div', {class:'pg-vid paused'}, v, bar);
     let dragging = false, idle = 0;
-    const show = function(){ const f = v.duration ? v.currentTime / v.duration : 0;
+    const show = function(){ const f = D() ? Math.max(0, Math.min(1, C() / D())) : 0;
       fill.style.width = (f * 100) + '%'; knob.style.left = (f * 100) + '%'; seek.setAttribute('aria-valuenow', Math.round(f * 100));
-      time.textContent = fmt(v.currentTime) + ' / ' + fmt(v.duration); };
+      time.textContent = fmt(C()) + ' / ' + fmt(D()); };
     const state = function(){ const p = v.paused || v.ended; wrap.classList.toggle('paused', p); play.innerHTML = p ? PG_VID_ICON.play : PG_VID_ICON.pause; play.setAttribute('aria-label', p ? 'Play' : 'Pause'); };
-    const toggle = function(){ if(v.paused || v.ended) v.play().catch(function(){}); else v.pause(); };
+    const toggle = function(){ if(v.paused || v.ended){ if(seg && (v.currentTime >= seg.to - 0.08 || v.currentTime < seg.from - 0.3)) v.currentTime = seg.from; v.play().catch(function(){}); } else v.pause(); };
     const wake = function(){ wrap.classList.add('awake'); clearTimeout(idle); idle = setTimeout(function(){ if(!dragging) wrap.classList.remove('awake'); }, 2200); };
     ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked'].forEach(function(ev){ v.addEventListener(ev, function(){ if(!dragging) show(); }); });
     /* the pill slides along smoothly while it plays */
     let raf = 0;
-    const run = function(){ cancelAnimationFrame(raf); const step = function(){ if(v.paused || v.ended || !v.isConnected){ raf = 0; return; } if(!dragging){ const f = v.duration ? v.currentTime / v.duration * 100 : 0; fill.style.width = f + '%'; knob.style.left = f + '%'; } raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); };
+    const run = function(){ cancelAnimationFrame(raf); const step = function(){ if(v.paused || v.ended || !v.isConnected){ raf = 0; return; } if(!dragging){ const f = D() ? Math.max(0, Math.min(1, C() / D())) * 100 : 0; fill.style.width = f + '%'; knob.style.left = f + '%'; } raf = requestAnimationFrame(step); }; raf = requestAnimationFrame(step); };
     ['play', 'playing'].forEach(function(ev){ v.addEventListener(ev, run); });
     ['play', 'pause', 'ended'].forEach(function(ev){ v.addEventListener(ev, function(){ state(); wake(); }); });
     v.addEventListener('volumechange', function(){ snd.innerHTML = v.muted ? PG_VID_ICON.mute : PG_VID_ICON.sound; snd.setAttribute('aria-label', v.muted ? 'Sound on' : 'Sound off'); });
@@ -21559,7 +21805,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     wrap.addEventListener('pointermove', wake);
     /* drag along the bar, or tap it, to move through the clip */
     const at = function(e){ const r = seek.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
-    const go = function(f){ if(v.duration){ v.currentTime = f * v.duration; } fill.style.width = (f * 100) + '%'; knob.style.left = (f * 100) + '%'; time.textContent = fmt(f * (v.duration || 0)) + ' / ' + fmt(v.duration); };
+    const go = function(f){ if(D()){ v.currentTime = S0 + f * D(); } fill.style.width = (f * 100) + '%'; knob.style.left = (f * 100) + '%'; time.textContent = fmt(f * (D() || 0)) + ' / ' + fmt(D()); };
     seek.addEventListener('pointerdown', function(e){
       e.preventDefault(); e.stopPropagation(); dragging = true; seek.classList.add('dragging'); try{ seek.setPointerCapture(e.pointerId); }catch(err){}
       go(at(e));
@@ -21569,7 +21815,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     });
     seek.addEventListener('keydown', function(e){
       if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault(); e.stopPropagation(); if(v.duration) v.currentTime = Math.max(0, Math.min(v.duration, v.currentTime + (e.key === 'ArrowRight' ? 5 : -5)));
+      e.preventDefault(); e.stopPropagation(); if(D()) v.currentTime = S0 + Math.max(0, Math.min(D(), C() + (e.key === 'ArrowRight' ? 5 : -5)));
     });
     return wrap;
   }
@@ -21808,28 +22054,31 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('button', {type:'button', class:'add-link', style:'margin-top:0', text:'+ Video link', onclick:function(){ linkRow.hidden = !linkRow.hidden; if(!linkRow.hidden) linkIn.focus(); }}),
       h('button', {type:'button', class:'add-link', style:'margin-top:0', text:'+ Upload video', onclick:function(){ fileIn.click(); }}),
       h('button', {type:'button', class:'add-link', style:'margin-top:0', text:'+ Add clip', title:'A clip you cut from one of your match videos (with its drawings)', onclick:function(){
-        anPickClipForBoard(async function(mkey, cid){
-          setStatus('Adding the clip…', 'saving');
-          const r = await anClipForBoard(mkey, cid);
-          if(!r){ setStatus(document.getElementById('anModal').hidden ? 'Couldn’t make that clip’s video · open its match video, then add the clip again' : 'Open the match video, then add the clip again', 'warn'); return; }
-          const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title};
-          try{
-            if(window.hufcDesktop && window.hufcDesktop.saveVideo){
-              const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
-              if(sv && sv.file) clip.local = sv.file; else await pgMedia.put(id, r.blob);
-            } else await pgMedia.put(id, r.blob);
-          }catch(e){ setStatus('There isn’t room on this device for that clip', 'warn'); return; }
-          syncBoards();
-          d.clips.push(clip);
-          rerender(); saveLocal(); driveSoon(); driveSuggest();
-          anClipMarkBoard(mkey, cid, {pg:state.planId, did:d.id, name:clean(d.name) || 'board'});
-          setStatus('Clip added to this board');
-        });
+        anPickClipForBoard(function(mkey, cid){ pgBoardAddMc(d, mkey, cid); });
       }}),
-      h('button', {type:'button', class:'add-link', style:'margin-top:0', text:'+ From video library', title:'Pick clips from the club’s video library', onclick:function(){ vlPickForBoard(d); }}),
+      h('button', {type:'button', class:'add-link', style:'margin-top:0', text:'+ From video library', title:'Pick clips from the club’s video library or your match video clips', onclick:function(){ vlPickForBoard(d); }}),
       fileIn));
     wrap.appendChild(linkRow);
     return wrap;
+  }
+  /* a clip cut from a match video, onto a board of the open pre-game (with its drawings) */
+  async function pgBoardAddMc(d, mkey, cid, quiet){
+    setStatus('Adding the clip…', 'saving');
+    const r = await anClipForBoard(mkey, cid);
+    if(!r){ setStatus(document.getElementById('anModal').hidden ? 'Couldn’t make that clip’s video · open its match video, then add the clip again' : 'Open the match video, then add the clip again', 'warn'); return false; }
+    const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title};
+    try{
+      if(window.hufcDesktop && window.hufcDesktop.saveVideo){
+        const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
+        if(sv && sv.file) clip.local = sv.file; else await pgMedia.put(id, r.blob);
+      } else await pgMedia.put(id, r.blob);
+    }catch(e){ setStatus('There isn’t room on this device for that clip', 'warn'); return false; }
+    syncBoards();
+    d.clips = Array.isArray(d.clips) ? d.clips : []; d.clips.push(clip);
+    rerender(); saveLocal(); driveSoon(); driveSuggest();
+    anClipMarkBoard(mkey, cid, {pg:state.planId, did:d.id, name:clean(d.name) || 'board'});
+    setStatus('Clip added to this board');
+    return true;
   }
   /* ---------- pictures: screenshots and photos on a board ---------- */
   /* online they go in the planner's picture store (so the plan stays small and every device sees them); in the computer app they're kept inside the plan, made smaller first */
