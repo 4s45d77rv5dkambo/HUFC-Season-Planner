@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261207114549">
+<meta name="hufc-build" content="20261207150509">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16483,14 +16483,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
      Veo's shots say which team took each one, where and when: the player at the ball as one of our shots is struck is ours
      (and at theirs, theirs). So a run Veo put on the wrong team is swapped back (only when it is clear who struck it). */
   function anTrackFix(T, ev){
-    T.flip = [];
+    T.flip = []; T.swap = [];
     const sh = ev && Array.isArray(ev.sh) ? ev.sh.filter(function(s){ return Array.isArray(s) && s.length >= 7 && isFinite(s[6]); }) : [];
     if(!sh.length) return T;
-    const near = function(s, mirror){
+    const near = function(s, mirror, fr){
       const x0 = s[2] / 1000, z0 = s[3] / 1000, x = mirror ? 1 - x0 : x0, y = mirror ? z0 : 1 - z0;
       const c = Math.round((s[6] - T.t0) / T.dt); let best = null;
       for(let i = c - 2; i <= c + 2; i++){
-        anMapFrame0(i, T).forEach(function(o){
+        fr(i).forEach(function(o){
           if(o.k === 5) return;
           const d = Math.hypot(o.x - x, o.y - y);
           if(!best || d < best.d) best = {d:d, o:o, i:i, x:x, y:y};
@@ -16498,13 +16498,30 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       }
       return best;
     };
+    const raw = function(i){ return anMapFrame0(i, T); };
     /* Veo's shots are drawn attacking one way, its positions as filmed: which way round fits each half */
-    const mir = {};
-    [1, 2, 3, 4].forEach(function(per){
-      const list = sh.filter(function(s){ return s[1] === per; }); if(!list.length) return;
-      const cost = function(m){ return list.reduce(function(t, s){ const b = near(s, m); return t + (b ? Math.min(b.d, 0.2) : 0.2); }, 0); };
+    const pers = [], mir = {};
+    sh.forEach(function(s){ if(pers.indexOf(s[1]) === -1) pers.push(s[1]); });
+    pers.forEach(function(per){
+      const list = sh.filter(function(s){ return s[1] === per; });
+      const cost = function(m){ return list.reduce(function(t, s){ const b = near(s, m, raw); return t + (b ? Math.min(b.d, 0.2) : 0.2); }, 0); };
       mir[per] = cost(true) < cost(false);
     });
+    /* each half's stretch of the video (between its first and last shot, split halfway across the breaks) */
+    const span = pers.map(function(per){ const ts = sh.filter(function(s){ return s[1] === per; }).map(function(s){ return +s[6]; }); return {per:per, a:Math.min.apply(null, ts), b:Math.max.apply(null, ts)}; })
+      .sort(function(p, q){ return p.a - q.a; });
+    /* (a period Veo numbers oddly, inside another's stretch: part of that one) */
+    for(let j = span.length - 1; j >= 0; j--){ if(span.some(function(q){ return q !== span[j] && q.a <= span[j].a && q.b >= span[j].b; })) span.splice(j, 1); }
+    span.forEach(function(p, j){ p.from = j ? (span[j - 1].b + p.a) / 2 : -Infinity; });
+    span.forEach(function(p, j){ p.to = j < span.length - 1 ? span[j + 1].from : Infinity; });
+    /* a half where Veo has the two teams the wrong way round (it can label them by the end they defend): most of its shots
+       were struck by a player of the other team — that whole half is swapped */
+    span.forEach(function(p){
+      let same = 0, other = 0;
+      sh.forEach(function(s){ if(!(s[6] >= p.from && s[6] < p.to)) return; const b = near(s, !!mir[s[1]], raw); if(!b || b.d > 0.025) return; if((s[0] === 0) === (b.o.k <= 2)) same++; else other++; });
+      if(other >= 2 && other > same * 1.5) T.swap.push({from:(p.from - T.t0) / T.dt, to:(p.to - T.t0) / T.dt});
+    });
+    const fr = function(i){ return anFrameK(i, T); };
     const runOf = function(id, i){
       let s = i, e = i;
       const has = function(j){ return anMapFrame0(j, T).some(function(o){ return o.id === id && o.k !== 5; }); };
@@ -16514,12 +16531,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     };
     const votes = {};
     sh.forEach(function(s){
-      const b = near(s, !!mir[s[1]]); if(!b || b.d > 0.025) return;
+      const b = near(s, !!mir[s[1]], fr); if(!b || b.d > 0.025) return;
       const ours = s[0] === 0, isOurs = b.o.k <= 2;
       if(ours !== isOurs){
         /* a player of the shooting team just as close: not clear who struck it */
         let rival = false;
-        for(let i = b.i - 1; i <= b.i + 1 && !rival; i++) anMapFrame0(i, T).forEach(function(o){ if(o.k !== 5 && (o.k <= 2) === ours && Math.hypot(o.x - b.x, o.y - b.y) < b.d + 0.012) rival = true; });
+        for(let i = b.i - 1; i <= b.i + 1 && !rival; i++) fr(i).forEach(function(o){ if(o.k !== 5 && (o.k <= 2) === ours && Math.hypot(o.x - b.x, o.y - b.y) < b.d + 0.012) rival = true; });
         if(rival) return;
       }
       const r = runOf(b.o.id, b.i), key = b.o.id + ':' + r.s;
@@ -16529,9 +16546,15 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     Object.keys(votes).forEach(function(k){ const v = votes[k]; if(v.swap > v.keep) T.flip.push({id:v.id, s:v.s, e:v.e}); });
     return T;
   }
+  /* Veo's moment with the teams the right way round for its half */
+  function anFrameK(i, T){
+    const out = anMapFrame0(i, T);
+    if(T && T.swap && T.swap.some(function(w){ return i >= w.from && i < w.to; })) out.forEach(function(o){ if(o.k !== 5) o.k = o.k <= 2 ? o.k + 2 : o.k - 2; });
+    return out;
+  }
   /* one of Veo's moments: everyone's positions (with any run Veo put on the wrong team swapped back) */
   function anMapFrame(i){
-    const T = anTrack, out = anMapFrame0(i, T);
+    const T = anTrack, out = anFrameK(i, T);
     if(T && T.flip && T.flip.length) out.forEach(function(o){ if(o.k === 5) return; for(let j = 0; j < T.flip.length; j++){ const f = T.flip[j]; if(f.id === o.id && i >= f.s && i <= f.e){ o.k = o.k <= 2 ? o.k + 2 : o.k - 2; break; } } });
     return out;
   }
@@ -16953,8 +16976,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const resFix = a.shotRes || {};
       const res = function(o, own){
         const s = o.s, sd = s[0];
+        if(!own && resFix[anShotKey(s)] != null) return resFix[anShotKey(s)];      /* the coach's own result (a goal Veo got wrong too) */
         if(s[4]) return 2;
-        if(!own && resFix[anShotKey(s)] != null) return resFix[anShotKey(s)];      /* the coach's own result */
         const saved = E.sv.find(function(v){ return v[0] !== sd && v[4] - s[6] >= 0 && v[4] - s[6] <= 4; });
         if(saved) return 1;
         const k = o.e ? o.e[2] : -1;                  /* 0 missed, 3 blocked, -1 not known (no ball path) */
@@ -17067,13 +17090,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             return;
           }
           /* the result, if Veo's (or the ball tracking's) is wrong: missed, woodwork, blocked, saved */
-          if(anCanEdit() && k !== 2 && it.st !== 'cross'){
+          if(anCanEdit() && it.st !== 'cross'){
             const own = res(it.o, true);
             const rs = h('select', {class:'an-map-sel', 'aria-label':'Result', onchange:function(e){
               const v = +e.target.value; a.shotRes = a.shotRes || {};
               if(v === own) delete a.shotRes[key]; else a.shotRes[key] = v;
               anSave(); anRenderStats(); }});
-            [[0, 'Missed'], [4, 'Woodwork'], [3, 'Blocked'], [1, 'Saved']].forEach(function(r){
+            [[2, 'Goal'], [0, 'Missed'], [4, 'Woodwork'], [3, 'Blocked'], [1, 'Saved']].forEach(function(r){
               const op = h('option', {value:String(r[0]), text:r[1] + (r[0] === own && resFix[key] != null ? ' (Veo)' : '')}); if(r[0] === k || (k === -1 && r[0] === 0)) op.selected = true; rs.appendChild(op); });
             pick.appendChild(rs);
           }
@@ -19797,7 +19820,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.20', d:'6 Dec 2026', t:'Quicker taps', n:['Saved practices: the same practice from the same coach saved once per team (e.g. a passing rondo under U18 and again under U20) is kept once, listed under all of those teams — the extra copies come off','A session for several teams is listed under each of them: the teams in its Squad / Group box (e.g. U18, U20, U23) — it’s in each folder, and its coach line reads “U18/20/23 – David Ambelidis”. A new session from a coach with several teams starts with all of them','Fixed: on the Home page the folder button’s yellow team pill (e.g. U18–U23) ran under the ▾','The toolbar’s buttons sit closer together, so the whole toolbar fits on a laptop screen (no more sideways scrolling or yellow pill at the bottom)','Fixed: full screen on a pre-game board’s video clip showed the video in a strip at the top — it now fills the screen','Fixed: a clip with drawings jumped back about a second at each drawing and froze on the wrong moment — it now stops right on the moment you drew on (add a clip to a pre-game again to update it there)','Fixed: a new pre-game’s starting boards (Pressure, Prevention…) could be saved over your saved boards of the same name — your Dandenong boards are back, and a starting board nobody has drawn on is never saved','Pre-game boards that are just a video clip are kept in Saved boards too (with the clip), so you can add them to a new pre-game','Going Home and opening a session, lineup or anything else is quicker: the new screen shows straight away with a very quick fade (the old slide-across animation took a picture of the whole page first, then played for about a third of a second)','Home, Sessions and Lineups read each session and lineup once and keep it until it changes, instead of reading them all again every time','Saved practices opens about three times quicker: each card’s little pitch is drawn as it comes into view, and cards out of sight aren’t drawn until you scroll to them','Opening a session lays the page out once instead of up to three times']},
+    {v:'4.20', d:'6 Dec 2026', t:'Quicker taps', n:['Fixed: the mini map could have the teams’ colours the wrong way round for a whole half (v North Geelong, the second half) — Veo had the teams swapped; it’s now put right half by half','Match video shot map: a shot Veo logged as a goal can be changed (tap it → Result: Missed, Woodwork, Blocked or Saved) — and a shot can be made a goal','Saved practices: the same practice from the same coach saved once per team (e.g. a passing rondo under U18 and again under U20) is kept once, listed under all of those teams — the extra copies come off','A session for several teams is listed under each of them: the teams in its Squad / Group box (e.g. U18, U20, U23) — it’s in each folder, and its coach line reads “U18/20/23 – David Ambelidis”. A new session from a coach with several teams starts with all of them','Fixed: on the Home page the folder button’s yellow team pill (e.g. U18–U23) ran under the ▾','The toolbar’s buttons sit closer together, so the whole toolbar fits on a laptop screen (no more sideways scrolling or yellow pill at the bottom)','Fixed: full screen on a pre-game board’s video clip showed the video in a strip at the top — it now fills the screen','Fixed: a clip with drawings jumped back about a second at each drawing and froze on the wrong moment — it now stops right on the moment you drew on (add a clip to a pre-game again to update it there)','Fixed: a new pre-game’s starting boards (Pressure, Prevention…) could be saved over your saved boards of the same name — your Dandenong boards are back, and a starting board nobody has drawn on is never saved','Pre-game boards that are just a video clip are kept in Saved boards too (with the clip), so you can add them to a new pre-game','Going Home and opening a session, lineup or anything else is quicker: the new screen shows straight away with a very quick fade (the old slide-across animation took a picture of the whole page first, then played for about a third of a second)','Home, Sessions and Lineups read each session and lineup once and keep it until it changes, instead of reading them all again every time','Saved practices opens about three times quicker: each card’s little pitch is drawn as it comes into view, and cards out of sight aren’t drawn until you scroll to them','Opening a session lays the page out once instead of up to three times']},
     {v:'4.19', d:'4 Dec 2026', t:'Faster with lots of work', n:['Fixed: attendance a coach saved on a session could be undone when another coach (or your other device) saved the session from an older copy — the attendance taken last now always stays','Home, Sessions and going back to Home from a session are much quicker — with a season of work, coming back to Home took about 11 seconds on a phone, now about half a second','Saved practices shows 30 at a time (scroll down, or Show more, for the next ones) and only while that page is open, so typing in a session stays quick however many practices the club has','Opening a session is quicker (all its writing boxes are sized in one go)','A sync from the club library only redraws Home when something you can see changed, and waits while you’re scrolling or tapping','“+ From saved practices” in a session also shows 30 at a time','iPhone and iPad: an update only downloads the parts that changed (not the whole planner every time), and the club logos load the first time one is needed']},
     {v:'4.18', d:'27 Nov 2026', t:'Grids: white, and a colour for each line', n:['The match clock on the video scoreboard shows the seconds too (e.g. 23:14), like on TV','Training attendance counts from when a player joined: a new signing isn’t marked absent for sessions before they were at the club. A player’s Joined date is set when they’re added to a squad and can be changed in Squads → Players (players already in a squad count from the first session they were ticked at)','Taking attendance shows just the names — the faint sessions count beside each player is gone (it’s in Stats → Training attendance)','Print → Practices, 4 a page: each practice’s diagram and all its notes, four to an A4 page (also in Export as a PDF). Nothing is cut off: a practice with a lot written gets a taller box, two to a page','Double-tap a cone, marker or player to pick every one of them, then A− / A+ makes them all smaller or bigger together','New cones and flat markers start a little smaller','A practice a collaborator makes in your session now goes into Saved practices as their work, not yours — and one you make in someone else’s session is saved as yours. (The Warm-up, Main practice and Game a session starts with belong to whoever fills them in first.)','Fixed: the mini map on match videos sometimes drew one of our players as one of theirs (a red triangle, like the free-kick taker for the 3rd goal v Dandenong City) — Veo had him on the wrong team; the player who struck each of our shots is now always shown as ours','Fixed: printing or saving a session as a PDF on a phone squashed the pitches flat (players spilling off) — they keep their shape now','The key under a diagram names teams by colour: yellow players are Team A and black Team B (grey Team C), whichever player icon you used — no more “Team A · black”','Faster over a long session: each time a diagram was drawn again it left listeners behind that ran on every scroll and key press, so the planner slowly got slower the longer it was open. They’re cleared away now','Faster with a big club: the list of players in each team is worked out once instead of over and over while a page draws (Squads, lineups and attendance open quicker). Escape now closes the Player IDPs list and the Season calendar, like Squads and Stats','Fixed: in the moment after the planner opens, a collaborator’s unsent changes could be replaced by the coach’s copy, and a practice saved then wasn’t marked as yours','Fixed: a session or lineup could say view only to the admin or a collaborator — when it was opened before the planner knew who you were. It now unlocks itself as soon as it knows, and the admin can always change everything','A new pitch layout for finishing drills: 18-yard box (wide areas) — the box to scale with room out wide for crosses and cut-backs (64 × 36 m), the goal at the bottom','Players who play up or down in a game stay in their own team: a lineup no longer adds them to that team’s squad (they were showing in its Training attendance, Squads and My squad). Ones already added are put back in their own team','Training attendance lists the team’s own squad only — players from other teams who trained or played with them (up or down) aren’t given a row','Lineups between your devices: opening a lineup on a device that hadn’t caught up no longer sends its older copy up over the changes made on your other device, and a lineup open on screen takes in changes from your other device as they arrive','Present mode keeps your subs to yourself: a lineup on a slide shows the starting players and the bench names, without the planned substitutions (no ▲ 60′ under a player, no “on 60′” on the bench)','Players from other teams are listed first: playing or training down, then up, then the team’s own squad — in Matchday squads, Training groups and when taking attendance','Removing a player: the ✕ beside a player in My squad now takes them off everywhere for every coach (Squads, Training groups, Stats, attendance, IDPs and lineups still to be played) — before, they came straight back. Squads → Players has a ✕ on each row too. Undo is on the message that pops up','New areas and grids are drawn in white instead of yellow','Each dividing line in a grid can have its own colour: tap the line’s square handle (it turns blue), then pick a colour. Tap the handle again to colour the whole area — that changes the outline and any lines you haven’t coloured yourself']},
     {v:'4.17', d:'26 Nov 2026', t:'Fixes', n:['The Home page, Settings and the welcome screen now say HUFC Season Planner','Club library: opening a session straight after the planner starts no longer keeps your work on this device only — it goes to the club library as usual','Lineups: a new lineup you open and leave without changing anything isn’t saved (no more empty “Untitled lineup”s)','Undo: the Undo message goes away when you move to another screen, so it can’t change something you’re no longer looking at','Match videos: one opened from a lineup or pre-game and closed with nothing in it isn’t kept','Saved practices: when a practice’s time comes from another session, the card says which session','Start time: typing just an hour reads as the evening on weeknights (“8” is 8:00pm, “7” is 7:00pm); on Saturdays and Sundays 8–11 are mornings','Saved practices: changing the colours of the players in a drawing makes it a new saved practice']},
