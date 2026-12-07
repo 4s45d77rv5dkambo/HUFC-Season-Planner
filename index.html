@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208102727">
+<meta name="hufc-build" content="20261208103547">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1345,6 +1345,16 @@ html.view-home #home.hs-classic{display:block; max-width:1100px; margin:16px aut
 .vl-sb small{font-family:'Barlow', sans-serif; font-weight:600; font-size:12px; color:#8a8d91;}
 .vl-sb.on{background:#0d0e0f; color:var(--yellow);}
 .vl-sb.on small{color:#cfcfcb;}
+/* p412b: the pill slides */
+.vl-srcs{position:relative;}
+.vl-sb{position:relative; z-index:1; transition:color .28s ease;}
+.vl-sb small{transition:color .28s ease;}
+.vl-sb-ind{position:absolute; top:4px; bottom:4px; left:0; width:0; border-radius:999px; background:#0d0e0f; box-shadow:0 1px 3px rgba(0,0,0,.18); z-index:0; opacity:0; pointer-events:none; transition:transform .34s cubic-bezier(.3,.75,.25,1), width .34s cubic-bezier(.3,.75,.25,1);}
+.vl-srcs.seg-ready .vl-sb-ind{opacity:1;}
+.vl-srcs.seg-ready .vl-sb.on{background:transparent;}
+.vl-swap{animation:vlSwapIn .3s ease both;}
+@keyframes vlSwapIn{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
+@media (prefers-reduced-motion:reduce){ .vl-sb-ind{transition:none;} .vl-swap{animation:none;} }
 .vl-mthumb .vl-mt{position:absolute; left:10px; right:10px; bottom:9px; z-index:1; color:#fff; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px; letter-spacing:.02em; line-height:1.15; text-shadow:0 1px 3px rgba(0,0,0,.55); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:52px;}
 @media (max-width:760px){ .vl-srcs{display:flex;} .vl-sb{flex:1 1 0; justify-content:center; padding:7px 8px; font-size:15px;} }
 .vl-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:16px;}
@@ -11002,17 +11012,35 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   vlState.src = (function(){ try{ return JSON.parse(hufcStore.getItem('hufc-settings') || '{}').vlSrc === 'match' ? 'match' : ''; }catch(e){ return ''; } })();   /* (the one you used last) */
   function vlSrcBar(nLib, nMatch){
     const box = document.getElementById('vlSrcBar'); if(!box) return;
-    const sig = vlState.src + '|' + nLib + '|' + nMatch; if(box.dataset.sig === sig) return; box.dataset.sig = sig;
-    box.innerHTML = '';
-    [['', 'Club library', nLib], ['match', 'Match video clips', nMatch]].forEach(function(s){
-      const on = vlState.src === s[0];
-      box.appendChild(h('button', {type:'button', class:'vl-sb' + (on ? ' on' : ''), 'aria-pressed':String(on), onclick:function(){
-        if(vlState.src === s[0]) return;
-        vlState.src = s[0]; try{ setSettings({vlSrc:s[0]}); }catch(e){}
-        vlRender();
-      }}, h('span', {text:s[1]}), h('small', {text:String(s[2])})));
+    vlSeg(box, [['', 'Club library', nLib], ['match', 'Match video clips', nMatch]], vlState.src, function(k){
+      if(vlState.src === k) return;
+      vlState.src = k; try{ setSettings({vlSrc:k}); }catch(e){}
+      vlRender(); vlSwapIn(document.getElementById('vlGrid'));
     });
   }
+  /* a two-way switch whose black pill slides to the one picked (the buttons stay; only which is on changes) */
+  function vlSeg(box, items, cur, pick){
+    let ind = box.querySelector('.vl-sb-ind');
+    if(!ind || box.querySelectorAll('.vl-sb').length !== items.length){
+      box.innerHTML = '';
+      ind = h('span', {class:'vl-sb-ind', 'aria-hidden':'true'}); box.appendChild(ind);
+      items.forEach(function(s){ box.appendChild(h('button', {type:'button', class:'vl-sb', 'data-k':s[0], onclick:function(){ pick(s[0]); }}, h('span', {text:s[1]}), h('small'))); });
+      box._place = function(anim){
+        const b = box.querySelector('.vl-sb.on'); if(!b || !b.offsetWidth){ box.classList.remove('seg-ready'); return; }
+        if(!anim || !box.classList.contains('seg-ready')) ind.style.transition = 'none';
+        ind.style.width = b.offsetWidth + 'px'; ind.style.transform = 'translateX(' + b.offsetLeft + 'px)';
+        if(ind.style.transition === 'none'){ void ind.offsetWidth; ind.style.transition = ''; }
+        box.classList.add('seg-ready');
+      };
+      try{ if(window.ResizeObserver) new ResizeObserver(function(){ box._place(false); }).observe(box); }catch(e){}
+    }
+    [].forEach.call(box.querySelectorAll('.vl-sb'), function(b, i){
+      const on = b.dataset.k === cur; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+      const n = b.querySelector('small'), t = String(items[i][2]); if(n.textContent !== t) n.textContent = t;
+    });
+    box._place(true);
+  }
+  function vlSwapIn(el){ if(!el) return; el.classList.remove('vl-swap'); void el.offsetWidth; el.classList.add('vl-swap'); }
   function vlMcList(){
     const out = [];
     mvList().forEach(function(x){
@@ -11423,10 +11451,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const mcHad = {}; mcs.forEach(function(x){ if((x.c.boards || []).some(function(b){ return b.did === d.id; })) mcHad[x.c.id] = 1; });
     const srcBar = h('div', {class:'vl-srcs vl-pk-srcs', role:'group', 'aria-label':'Which clips'});
     const drawSrc = function(){
-      srcBar.innerHTML = '';
-      [['', 'Club library', all.length], ['match', 'Match video clips', mcs.length]].forEach(function(s){
-        srcBar.appendChild(h('button', {type:'button', class:'vl-sb' + (src === s[0] ? ' on' : ''), 'aria-pressed':String(src === s[0]), onclick:function(){ if(src === s[0]) return; src = s[0]; drawSrc(); phOpts(); draw(); }}, h('span', {text:s[1]}), h('small', {text:String(s[2])})));
-      });
+      vlSeg(srcBar, [['', 'Club library', all.length], ['match', 'Match video clips', mcs.length]], src, function(k){ if(src === k) return; src = k; drawSrc(); phOpts(); draw(); vlSwapIn(grid); });
     };
     let mcBusy = false;
     const addMc = async function(x, card){
@@ -20275,7 +20300,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.24', d:'8 Dec 2026', t:'Phases and tags for match clips · Video library & Clips', n:['Stats & Game time with a capital G — in the menu, its window and the Home button','The Video library is now called Video library & Clips, and its number in the menu counts every clip (club and match video clips)','Video library & Clips → Match video clips has the same phase buttons and tags as the Club library — Possession (IP1), Pressure (OP1), Set pieces… with how many clips each','Give a clip its phase and tags when you cut it (✂ Clip → Category, Tags), or later with ✎ Edit — on the clip in the Video library or in its match video','Cards show the clip’s phase in its colour and its tags; a board’s + From video library finds match clips by phase and tags too']},
+    {v:'4.24', d:'8 Dec 2026', t:'Phases and tags for match clips · Video library & Clips', n:['Club library | Match video clips: the switch slides smoothly to the one you tap, and the clips fade in','Stats & Game time with a capital G — in the menu, its window and the Home button','The Video library is now called Video library & Clips, and its number in the menu counts every clip (club and match video clips)','Video library & Clips → Match video clips has the same phase buttons and tags as the Club library — Possession (IP1), Pressure (OP1), Set pieces… with how many clips each','Give a clip its phase and tags when you cut it (✂ Clip → Category, Tags), or later with ✎ Edit — on the clip in the Video library or in its match video','Cards show the clip’s phase in its colour and its tags; a board’s + From video library finds match clips by phase and tags too']},
     {v:'4.23', d:'8 Dec 2026', t:'Match clips like any other video', n:['Video library → Match video clips: tap a clip and it opens on its own, like a club library clip — just that clip plays (with its drawings once it’s been on a pre-game), with Add to a pre-game and Open in match video','A pre-game board’s + From video library has the match video clips too (Club library | Match video clips), so they go onto a board like any other video','Match clip cards show a picture from the clip']},
     {v:'4.22', d:'8 Dec 2026', t:'Match clips in the Video library', n:['Video library → Match video clips: every clip cut from a match video, in one place — search by clip name, player, opponent or note, and filter by team and year','Tap a clip and its match video opens right at it and plays it, ready to draw on, share or add to a pre-game','The library remembers which one you used last (Club library or Match video clips)']},
     {v:'4.21', d:'7 Dec 2026', t:'Smoother on phones', n:['Typing in a practice is quicker on phones and iPads — each letter no longer redraws the run sheet, totals and practice numbers when they haven’t changed','The planner opens a little faster, and the check for duplicate saved practices now waits until your device is idle so it doesn’t hold up your first taps']},
