@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209095407">
+<meta name="hufc-build" content="20261209102332">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -10028,19 +10028,47 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   setTimeout(function(){ try{ if(libMergeTeams()){ try{ renderHome(); }catch(e){} } }catch(e){ console.warn(e); } }, 3200);
   /* p412u: the same session of yours saved once per team (U18, U20 and U23 copies — the same name, date and practices):
      kept once, the newest, with all those teams in its Squad / Group box */
+  /* p412v: everything in a session except which team it's for (its ids, save times and Squad / Group box) */
+  function planSameKey(s){
+    const SKIP = {id:1, planId:1, group:1, groups:1, savedAt:1, updatedAt:1, owner:1, madeBy:1, libId:1, libHash:1, mk:1, mkOpen:1, uid:1, k:1, v:1, tv:1};
+    const norm = function(o, top){
+      if(Array.isArray(o)) return o.map(function(x){ return norm(x); });
+      if(!o || typeof o !== 'object') return typeof o === 'string' ? o.trim() : o;
+      const out = {};
+      Object.keys(o).sort().forEach(function(k){ if(SKIP[k]) return; const v = norm(o[k]); if(v === '' || v == null) return; out[k] = v; });
+      return out;
+    };
+    const c = JSON.parse(JSON.stringify(s)); if(c.meta) delete c.meta.squad;
+    return JSON.stringify(norm(c));
+  }
+  /* p412v: a copy taken off this device (joined into another, or deleted on another device) is kept here for 60 days */
+  const RM_KEY = 'hufc-removed-copies';
+  function rmRead(){ try{ return JSON.parse(hufcStore.getItem(RM_KEY) || '{}') || {}; }catch(e){ return {}; } }
+  function rmKeep(key, raw, why){
+    if(!raw) return;
+    try{
+      const a = rmRead(), now = Date.now(); a[key + '@' + now] = {key:key, raw:raw, at:now, why:why || ''};
+      let ks = Object.keys(a).filter(function(k){ return now - (+a[k].at || 0) < 60 * 864e5; }).sort(function(x, y){ return a[y].at - a[x].at; });
+      let size = 0; ks = ks.filter(function(k, i){ size += (a[k].raw || '').length; return i < 30 && size < 3e6; });
+      const b = {}; ks.forEach(function(k){ b[k] = a[k]; });
+      hufcStore.setItem(RM_KEY, JSON.stringify(b));
+    }catch(e){ console.warn(e); }
+  }
   function planMergeTeams(){
     const sets = {}, openKey = document.documentElement.classList.contains('view-home') ? '' : storageKey;
     listSessions().forEach(function(x){
       const s = x.plan; if(!s || isPre(s) || !isMineObj(s) || !canDelete(s)) return;
-      const ds = (s.drills || []).filter(practiceHasContent).map(libContentKey), nm = clean(sessionName(s)).toLowerCase();
+      const ds = (s.drills || []).filter(practiceHasContent), nm = clean(sessionName(s)).toLowerCase();
       if(!ds.length && !nm) return;
-      const k = (s.owner || '~me') + '|' + nm + '|' + clean(s.meta.date) + '|' + ds.join('~');
+      const k = (s.owner || '~me') + '|' + planSameKey(s);
       (sets[k] || (sets[k] = [])).push(x);
     });
     let n = 0; const undo = [];
     Object.keys(sets).forEach(function(k){
       const set = sets[k]; if(set.length < 2) return;
       if(openKey && set.some(function(x){ return x.key === openKey; })) return;   /* (not while one of them is open) */
+      let skip = []; try{ skip = JSON.parse(hufcStore.getItem('hufc-merge-skip') || '[]'); }catch(e){}
+      if(set.some(function(x){ return skip.indexOf(x.key) !== -1; })) return;   /* (one you brought back: left as it is) */
       const teams = []; set.forEach(function(x){ planTeams(x.plan).forEach(function(t){ if(t && teams.indexOf(t) === -1) teams.push(t); }); });
       if(teams.length < 2) return;   /* (copies for the same team are yours to delete) */
       let keep = set[0]; set.forEach(function(x){ if((+x.plan.savedAt || 0) > (+keep.plan.savedAt || 0)) keep = x; });
@@ -10055,6 +10083,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       set.forEach(function(x){
         if(x === keep) return;
         const r = hufcStore.getItem(x.key);
+        rmKeep(x.key, r, 'Joined with its copy for ' + teamsLabel(teams));
         try{ hufcStore.removeItem(x.key); noteDeleted(x.key); undo.push([x.key, r, 1]); n++; }catch(e){}
       });
     });
@@ -20120,7 +20149,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             delete lib.removed[id];   /* changed somewhere else after it was taken off here: it's back */
           }
           if(remote && remote.deleted){
-            if(local && ls <= rs && !openNow(kind, id)){ localDel(kind, id, lib); changed++; }
+            if(local && ls <= rs && !openNow(kind, id)){ if(kind === 'sessions'){ try{ rmKeep(SYNC_KINDS[kind].prefix + id, hufcStore.getItem(SYNC_KINDS[kind].prefix + id), 'Deleted on another device'); }catch(e){} } localDel(kind, id, lib); changed++; }
             /* remember it was deleted, so your other place (the club library / your HUFC account) is told too —
                otherwise one keeps handing it back and the other keeps taking it away */
             if(kind !== 'practices' && (!local || ls <= rs) && !wasDeleted(SYNC_KINDS[kind].prefix + id)) noteDeleted(SYNC_KINDS[kind].prefix + id);
@@ -20580,7 +20609,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   const SET_HISTORY = [
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
     {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door','The shot, pass and possession maps’ pitch has the D at each box and the corner arcs','The possession map shows which way the team attacked with a long arrow (in place of the note)']},
-    {v:'4.30', d:'9 Dec 2026', t:'Fixed shots change the numbers', n:['Change a shot’s result on the shot map (goal, saved, missed, woodwork, blocked) and the numbers change with it: the score, Goals, Shots on target, Attempts not scored and the other keeper’s Saves, for the game and its half','The result list is split into On target (goal, saved) and Off target (missed, woodwork, blocked)','A shot marked as a cross comes off Shots','Analysis: the score band shows both clubs’ full names and logos','An analysis’s match stats no longer stay on the page when you open a session plan or pre-game after it','No Folder picker on a session plan: its Squad / Group box decides which teams it’s under (lineups, pre-games and analyses keep it)','A session for teams in a row shows as U18–23, and your own session saved once per team (the same name, date and practices) becomes one session under all those teams','A shot Veo wrongly flagged as a goal (not on its scoreboard) and fixed by you leaves the score and Goals as they are','In the match video’s Stats, its scoreboard and score, and in an analysis']},
+    {v:'4.30', d:'9 Dec 2026', t:'Fixed shots change the numbers', n:['Change a shot’s result on the shot map (goal, saved, missed, woodwork, blocked) and the numbers change with it: the score, Goals, Shots on target, Attempts not scored and the other keeper’s Saves, for the game and its half','The result list is split into On target (goal, saved) and Off target (missed, woodwork, blocked)','A shot marked as a cross comes off Shots','Analysis: the score band shows both clubs’ full names and logos','An analysis’s match stats no longer stay on the page when you open a session plan or pre-game after it','No Folder picker on a session plan: its Squad / Group box decides which teams it’s under (lineups, pre-games and analyses keep it)','A session for teams in a row shows as U18–23, and your own session saved once per team becomes one session under all those teams — only when everything but the team is the same','Settings → Data storage → Recently removed: a session joined with another team’s copy, or deleted on another device, is kept on this device for 60 days and can be brought back','A shot Veo wrongly flagged as a goal (not on its scoreboard) and fixed by you leaves the score and Goals as they are','In the match video’s Stats, its scoreboard and score, and in an analysis']},
     {v:'4.28', d:'8 Dec 2026', t:'Analysis: all the stats and the maps', n:['An analysis shows all of the game’s numbers from Veo (not just some), and its shot map, pass map and possession map — with the same team, half and player picks as in the match video','▶ Present: after the title, Match stats, then a slide for each map, then the boards','The numbers in their categories: Possession, Shooting, Set pieces, Defending and Discipline','The stats slide fits the screen, and it no longer runs off the top']},
     {v:'4.27', d:'8 Dec 2026', t:'Analysis: the game’s stats', n:['Choose the game under Match video at the top of an analysis — it fills in the opponent, date and result','Its stats show under the details: the score, and possession, shots, shots on target, passes, corners and the rest side by side (Veo’s numbers, or your tags)','▶ Present: after the title slide, a slide with the score and all the numbers']},
     {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons','New Pre-games icon: a tactics board with a 4-3-3 and its keeper — they hop, keeper first, when you rest on or tap it']},
@@ -21059,6 +21088,28 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('button', {type:'button', class:'btn btn-primary', text:'Back up everything', onclick:function(){ document.getElementById('backupBtn').click(); }}),
       h('button', {type:'button', class:'btn', text:'Bring in a backup…', onclick:function(){ closeModal(setModal, true); document.getElementById('restoreBtn').click(); }})));
     p.appendChild(c);
+    (function(){
+      const a = rmRead(), ks = Object.keys(a).filter(function(k){ return Date.now() - (+a[k].at || 0) < 60 * 864e5; }).sort(function(x, y){ return a[y].at - a[x].at; });
+      if(!ks.length) return;
+      const r = setCard('Recently removed', 'Sessions and pre-games taken off this device in the last 60 days — joined with a copy for another team, or deleted on another device. Bring one back and it’s saved as a session again.');
+      ks.forEach(function(k){
+        const e = a[k]; let s = null; try{ s = JSON.parse(e.raw); }catch(x){}
+        if(!s || !s.meta) return;
+        const nm = sessionName(s) || 'Untitled session', d = clean(s.meta.date), tm = teamsLabel(planTeams(s));
+        const when = new Date(e.at).toLocaleString('en-AU', {day:'numeric', month:'short', hour:'numeric', minute:'2-digit'});
+        r.append(setRow(nm + (tm ? ' · ' + tm : '') + (d ? ' · ' + d : ''), (e.why || 'Removed') + ' · ' + when,
+          h('button', {type:'button', class:'btn', text:'Bring back', onclick:function(){
+            const b = rmRead(); delete b[k]; try{ hufcStore.setItem(RM_KEY, JSON.stringify(b)); }catch(x){}
+            let key = e.key; if(hufcStore.getItem(key)){ s.planId = null; key = LS_PREFIX + newId(); }   /* (its id is in use again: brought back as its own session) */
+            s.savedAt = Date.now(); s.meta.title = s.meta.title || nm;
+            try{ const dl = deletedLog(); if(dl[e.key]){ delete dl[e.key]; hufcStore.setItem(DEL_KEY, JSON.stringify(dl)); } }catch(x){}
+            try{ hufcStore.setItem(key, JSON.stringify(s)); }catch(x){ showToast('Couldn’t bring it back — this device is out of space'); return; }
+            planMergeTeams.off = true; try{ const sk = JSON.parse(hufcStore.getItem('hufc-merge-skip') || '[]'); sk.push(key); hufcStore.setItem('hufc-merge-skip', JSON.stringify(sk.slice(-200))); }catch(x){}
+            this.closest('.set-row').remove(); showToast('Brought back “' + nm + '”'); try{ renderHome(); }catch(x){} clubSyncSoon();
+          }})));
+      });
+      p.appendChild(r);
+    })();
     const i = setCard('Bring in practices');
     i.append(setRow('From session files', 'Adds the practices from sessions you exported or another coach sent you', h('button', {type:'button', class:'btn', text:'Import…', onclick:function(){ closeModal(setModal, true); document.getElementById('libImportBtn').click(); }})));
     p.appendChild(i);
