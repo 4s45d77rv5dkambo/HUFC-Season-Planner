@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209095146">
+<meta name="hufc-build" content="20261209095407">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -10026,6 +10026,54 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return n;
   }
   setTimeout(function(){ try{ if(libMergeTeams()){ try{ renderHome(); }catch(e){} } }catch(e){ console.warn(e); } }, 3200);
+  /* p412u: the same session of yours saved once per team (U18, U20 and U23 copies — the same name, date and practices):
+     kept once, the newest, with all those teams in its Squad / Group box */
+  function planMergeTeams(){
+    const sets = {}, openKey = document.documentElement.classList.contains('view-home') ? '' : storageKey;
+    listSessions().forEach(function(x){
+      const s = x.plan; if(!s || isPre(s) || !isMineObj(s) || !canDelete(s)) return;
+      const ds = (s.drills || []).filter(practiceHasContent).map(libContentKey), nm = clean(sessionName(s)).toLowerCase();
+      if(!ds.length && !nm) return;
+      const k = (s.owner || '~me') + '|' + nm + '|' + clean(s.meta.date) + '|' + ds.join('~');
+      (sets[k] || (sets[k] = [])).push(x);
+    });
+    let n = 0; const undo = [];
+    Object.keys(sets).forEach(function(k){
+      const set = sets[k]; if(set.length < 2) return;
+      if(openKey && set.some(function(x){ return x.key === openKey; })) return;   /* (not while one of them is open) */
+      const teams = []; set.forEach(function(x){ planTeams(x.plan).forEach(function(t){ if(t && teams.indexOf(t) === -1) teams.push(t); }); });
+      if(teams.length < 2) return;   /* (copies for the same team are yours to delete) */
+      let keep = set[0]; set.forEach(function(x){ if((+x.plan.savedAt || 0) > (+keep.plan.savedAt || 0)) keep = x; });
+      const kp = keep.plan, raw = hufcStore.getItem(keep.key);
+      teams.sort(function(a, b){ return AGE_GROUPS.indexOf(a) - AGE_GROUPS.indexOf(b); });
+      const sq = clean(kp.meta.squad), has = attTeams(kp), miss = teams.filter(function(t){ return has.indexOf(t) === -1 || !sq; });
+      const rest = sq.replace(/\b(u\s?\d{1,2}s?|seniors?)\b/gi, '').replace(/[\s,\/&+·\-–]+/g, '');
+      kp.meta.squad = !sq || !rest ? teams.join(', ') : sq + (miss.length ? ', ' + miss.join(', ') : '');
+      kp.savedAt = Math.max.apply(null, set.map(function(x){ return +x.plan.savedAt || 0; })) + 1;
+      try{ hufcStore.setItem(keep.key, JSON.stringify(kp)); }catch(e){ return; }
+      undo.push([keep.key, raw]);
+      set.forEach(function(x){
+        if(x === keep) return;
+        const r = hufcStore.getItem(x.key);
+        try{ hufcStore.removeItem(x.key); noteDeleted(x.key); undo.push([x.key, r, 1]); n++; }catch(e){}
+      });
+    });
+    if(n){
+      clubSyncSoon();
+      showToast(n === 1 ? 'Joined a session saved once per team into one' : 'Joined ' + n + ' copies of sessions saved once per team', function(){
+        undo.forEach(function(u){ if(u[2]) undoDeleted(u[0], u[1]); else if(u[1]){ try{ const o = JSON.parse(u[1]); o.savedAt = Date.now(); hufcStore.setItem(u[0], JSON.stringify(o)); }catch(e){} } });
+        planMergeTeams.off = true; try{ renderHome(); }catch(e){} clubSyncSoon();
+      });
+    }
+    return n;
+  }
+  function planMergeSoon(ms){
+    clearTimeout(planMergeSoon.t);
+    planMergeSoon.t = setTimeout(function(){ if(planMergeTeams.off) return; try{ if(planMergeTeams()){ try{ renderHome(); }catch(e){} } }catch(e){ console.warn(e); } }, ms);
+  }
+  setTimeout(function(){ planMergeSoon(0); }, 3600);
+  window.addEventListener('hufc-cloud-changed', function(){ planMergeSoon(11000); });
+  window.addEventListener('hufc-club-changed', function(){ planMergeSoon(11500); });
   window.addEventListener('hufc-cloud-changed', function(){ clearTimeout(libMergeTeams.t); libMergeTeams.t = setTimeout(function(){ try{ libMergeTeams(); }catch(e){} }, 9500); });
   window.addEventListener('hufc-club-changed', function(){ clearTimeout(libMergeTeams.u); libMergeTeams.u = setTimeout(function(){ try{ libMergeTeams(); }catch(e){} }, 10500); });
   setTimeout(function(){ try{ if(libCleanDups()){ try{ renderHome(); }catch(e){} } }catch(e){} }, 2500);
@@ -19042,6 +19090,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function teamsLabel(ts){
     ts = (ts || []).filter(Boolean).slice().sort(function(a, b){ return AGE_GROUPS.indexOf(a) - AGE_GROUPS.indexOf(b); });
     if(ts.length < 2) return ts[0] || '';
+    const ix = ts.map(function(t){ return AGE_GROUPS.indexOf(t); }), last = ts[ts.length - 1];
+    if(/^U\d/.test(last) && ix.every(function(v, i){ return !i || v === ix[i - 1] + 1; })) return ts[0] + '–' + last.slice(1);   /* (teams in a row: "U18–23") */
     return ts[0] + '/' + ts.slice(1).map(function(t){ return /^U\d/.test(t) ? t.slice(1) : t; }).join('/');
   }
   /* a new session from a coach with several teams: all of them ("U18, U20, U23") */
@@ -20530,7 +20580,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   const SET_HISTORY = [
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
     {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door','The shot, pass and possession maps’ pitch has the D at each box and the corner arcs','The possession map shows which way the team attacked with a long arrow (in place of the note)']},
-    {v:'4.30', d:'9 Dec 2026', t:'Fixed shots change the numbers', n:['Change a shot’s result on the shot map (goal, saved, missed, woodwork, blocked) and the numbers change with it: the score, Goals, Shots on target, Attempts not scored and the other keeper’s Saves, for the game and its half','The result list is split into On target (goal, saved) and Off target (missed, woodwork, blocked)','A shot marked as a cross comes off Shots','Analysis: the score band shows both clubs’ full names and logos','An analysis’s match stats no longer stay on the page when you open a session plan or pre-game after it','No Folder picker on a session plan: its Squad / Group box decides which teams it’s under (lineups, pre-games and analyses keep it)','A shot Veo wrongly flagged as a goal (not on its scoreboard) and fixed by you leaves the score and Goals as they are','In the match video’s Stats, its scoreboard and score, and in an analysis']},
+    {v:'4.30', d:'9 Dec 2026', t:'Fixed shots change the numbers', n:['Change a shot’s result on the shot map (goal, saved, missed, woodwork, blocked) and the numbers change with it: the score, Goals, Shots on target, Attempts not scored and the other keeper’s Saves, for the game and its half','The result list is split into On target (goal, saved) and Off target (missed, woodwork, blocked)','A shot marked as a cross comes off Shots','Analysis: the score band shows both clubs’ full names and logos','An analysis’s match stats no longer stay on the page when you open a session plan or pre-game after it','No Folder picker on a session plan: its Squad / Group box decides which teams it’s under (lineups, pre-games and analyses keep it)','A session for teams in a row shows as U18–23, and your own session saved once per team (the same name, date and practices) becomes one session under all those teams','A shot Veo wrongly flagged as a goal (not on its scoreboard) and fixed by you leaves the score and Goals as they are','In the match video’s Stats, its scoreboard and score, and in an analysis']},
     {v:'4.28', d:'8 Dec 2026', t:'Analysis: all the stats and the maps', n:['An analysis shows all of the game’s numbers from Veo (not just some), and its shot map, pass map and possession map — with the same team, half and player picks as in the match video','▶ Present: after the title, Match stats, then a slide for each map, then the boards','The numbers in their categories: Possession, Shooting, Set pieces, Defending and Discipline','The stats slide fits the screen, and it no longer runs off the top']},
     {v:'4.27', d:'8 Dec 2026', t:'Analysis: the game’s stats', n:['Choose the game under Match video at the top of an analysis — it fills in the opponent, date and result','Its stats show under the details: the score, and possession, shots, shots on target, passes, corners and the rest side by side (Veo’s numbers, or your tags)','▶ Present: after the title slide, a slide with the score and all the numbers']},
     {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons','New Pre-games icon: a tactics board with a 4-3-3 and its keeper — they hop, keeper first, when you rest on or tap it']},
