@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208204654">
+<meta name="hufc-build" content="20261208205507">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3414,6 +3414,33 @@ html.pg-showing, html.pg-showing body{overflow:hidden;}
 .pg-ts-logo img{max-width:100%; max-height:100%; object-fit:contain; filter:drop-shadow(0 8px 24px rgba(0,0,0,.45));}
 .pg-ts-none span{display:grid; place-items:center; width:86%; height:86%; border-radius:50%; border:3px solid rgba(255,255,255,.4); background:rgba(255,255,255,.06); color:#fff; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:clamp(34px, 8vh, 80px); letter-spacing:.04em;}
 .pg-ts-v.pg-ts-res{white-space:nowrap;}
+.ana-stats{padding:16px 26px 18px; border-bottom:1px solid var(--line); background:#fafaf7;}
+.ana-stats-h{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#5b5d61; margin-bottom:10px;}
+.ana-hint{margin:0; font-size:14px; color:#8a8d91;}
+.ana-score{display:flex; align-items:center; justify-content:center; gap:18px; margin:2px 0 14px;}
+.ana-score b{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:40px; line-height:1; background:#0d0e0f; color:var(--yellow); border-radius:10px; padding:6px 16px; white-space:nowrap;}
+.ana-team{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:20px; text-transform:uppercase; letter-spacing:.03em; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.ana-team:first-child{text-align:right;}
+.ana-bars{display:flex; flex-direction:column; gap:9px; max-width:640px; margin:0 auto;}
+.ana-bar{display:grid; grid-template-columns:64px minmax(0,1fr) 64px; align-items:center; gap:12px;}
+.ana-v{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:20px; text-align:center;}
+.ana-lbl{display:block; text-align:center; font-size:13px; color:#5b5d61; margin-bottom:3px;}
+.ana-track{display:flex; gap:3px; height:8px;}
+.ana-track i{display:block; height:100%; border-radius:4px; min-width:3px;}
+.ana-track i.us{background:#e8b400;} .ana-track i.them{background:#b4b6b2;}
+.ana-mv-sel{width:100%; height:34px; font:inherit; font-size:14px; border:0; border-bottom:1px solid var(--ink); background:transparent; padding:0;}
+.ana-show-bars{margin-top:clamp(8px, 2vh, 22px); width:min(760px, 92vw); gap:clamp(4px, 1vh, 9px);}
+.pg-show-body.ana-show-st{display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:auto;}
+.ana-show-score{display:flex; align-items:center; justify-content:center; gap:clamp(12px, 3vw, 28px); width:min(900px, 94vw); margin-bottom:clamp(8px, 2.5vh, 26px);}
+.ana-show-score b{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:clamp(36px, 9vh, 84px); line-height:1; background:var(--yellow); color:#0d0e0f; border-radius:12px; padding:4px 18px; white-space:nowrap;}
+.ana-show-score .ana-team{color:#fff; font-size:clamp(18px, 4vh, 38px);}
+.ana-show-all{width:min(860px, 94vw); gap:clamp(6px, 1.6vh, 14px);}
+.pg-ts:has(.ana-show-bars) .pg-ts-logo{width:clamp(80px, 18vh, 200px); height:clamp(80px, 18vh, 200px);}
+.pg-ts:has(.ana-show-bars) .pg-ts-name{font-size:clamp(26px, min(4.4vw, 6.5vh), 64px);}
+.pg-ts:has(.ana-show-bars) .pg-ts-v.pg-ts-res{font-size:clamp(34px, 8vh, 72px);}
+.ana-show-bars .ana-v{color:#fff; font-size:clamp(18px, 3vh, 26px);} .ana-show-bars .ana-lbl{color:#9a9da1; font-size:clamp(12px, 1.8vh, 15px);}
+.ana-show-bars .ana-track{height:10px;} .ana-show-bars .ana-track i.us{background:var(--yellow);} .ana-show-bars .ana-track i.them{background:#55585c;}
+@media (max-width:760px){ .pg-ts:has(.ana-show-bars) .pg-ts-logos{gap:14px;} .pg-ts:has(.ana-show-bars) .pg-ts-logo{width:min(24vw, 110px); height:min(24vw, 110px);} .pg-ts:has(.ana-show-bars) .pg-ts-v.pg-ts-res{font-size:clamp(26px, 9vw, 44px);} .ana-stats{padding:14px 14px 16px;} .ana-bar{grid-template-columns:48px minmax(0,1fr) 48px; gap:8px;} .ana-score b{font-size:32px;} .ana-team{font-size:16px;} }
 body.doc-analysis .drill-sub, body.doc-analysis .notes-wrap > .notes, body.doc-analysis .notes-wrap > .add-link, body.doc-analysis .pg-pics, body.doc-analysis #focus, body.doc-analysis .pg-add-link, body.doc-analysis .pg-add-up{display:none !important;}
 body.doc-analysis .pg-clip-note{display:block; width:100%; margin-top:6px; font:inherit; font-size:15px; line-height:1.45; border:0; border-bottom:1px solid var(--line); background:transparent; resize:vertical; min-height:2.6em; padding:2px 0;}
 .pg-clip-note{display:none;}
@@ -20343,6 +20370,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
+    {v:'4.27', d:'8 Dec 2026', t:'Analysis: the game’s stats', n:['Choose the game under Match video at the top of an analysis — it fills in the opponent, date and result','Its stats show under the details: the score, and possession, shots, shots on target, passes, corners and the rest side by side (Veo’s numbers, or your tags)','▶ Present: after the title slide, a slide with the score and all the numbers']},
     {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons','New Pre-games icon: a tactics board with a 4-3-3 and its keeper — they hop, keeper first, when you rest on or tap it']},
     {v:'4.24', d:'8 Dec 2026', t:'Phases and tags for match clips · Video library & Clips', n:['Club library | Match video clips: the switch slides smoothly to the one you tap, and the clips fade in','Stats & Game time with a capital G — in the menu, its window and the Home button','The Video library is now called Video library & Clips, and its number in the menu counts every clip (club and match video clips)','Video library & Clips → Match video clips has the same phase buttons and tags as the Club library — Possession (IP1), Pressure (OP1), Set pieces… with how many clips each','Give a clip its phase and tags when you cut it (✂ Clip → Category, Tags), or later with ✎ Edit — on the clip in the Video library or in its match video','Cards show the clip’s phase in its colour and its tags; a board’s + From video library finds match clips by phase and tags too']},
     {v:'4.23', d:'8 Dec 2026', t:'Match clips like any other video', n:['Video library → Match video clips: tap a clip and it opens on its own, like a club library clip — just that clip plays (with its drawings once it’s been on a pre-game), with Add to a pre-game and Open in match video','A pre-game board’s + From video library has the match video clips too (Club library | Match video clips), so they go onto a board like any other video','Match clip cards show a picture from the clip']},
@@ -21466,10 +21494,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       cell('Date', luDateBox(state.meta.date, set('date'))),
       isAna() ? cell('Result', textField({value:state.meta.result || '', ph:'e.g. W 3–1', label:'Result', oneline:true, onInput:set('result')}))
               : cell('Kick-off', luCombo({value:clean(state.meta.time), ph:'e.g. 3:00pm', label:'Kick-off', options:luTimes(), onChange:set('time')})),
-      cell('Venue', textField({value:state.meta.venue, ph:'e.g. Olympic Village', label:'Venue', oneline:true, onInput:set('venue')})),
+      isAna() ? cell('Match video', anaMvPick()) : cell('Venue', textField({value:state.meta.venue, ph:'e.g. Olympic Village', label:'Venue', oneline:true, onInput:set('venue')})),
       cell('Squad / group', luCombo({value:clean(state.meta.squad), ph:'e.g. U18', label:'Squad / group', options:luAges(), multi:true, onChange:set('squad')})),
       cell('Head coach/s', luCombo({value:clean(state.meta.coach), ph:'Choose or type', label:'Head coach/s', options:coachNames(), multi:true, show:coachShort, onChange:set('coach')}))
     );
+    try{ anaStatsPanel(); }catch(e){ console.warn(e); }
     const focus = document.getElementById('focus');
     focus.innerHTML = '';
     const forms = pgFormationList();
@@ -22450,7 +22479,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgPresent(i){
     syncBoards();
     if(!state.drills.length) return;
-    pgShowAt = i ? Math.max(0, Math.min(state.drills.length - 1, i)) : -1;   /* -1: the title slide */
+    pgShowAt = i ? Math.max(0, Math.min(state.drills.length - 1, i)) : (anaHasStats() ? -2 : -1);   /* -1: the title slide (an analysis with its game: -2 the title, -1 the stats) */
     if(!pgShowEl){
       pgShowEl = h('div', {class:'pg-show', role:'dialog', 'aria-modal':'true', 'aria-label':'Present to players'});
       document.body.appendChild(pgShowEl);
@@ -22592,7 +22621,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   let pgShowT = 0;
   function pgShowGo(step){
     const n = state.drills.length, j = pgShowAt + step;
-    if(j < -1 || j >= n) return;
+    if(j < (anaHasStats() ? -2 : -1) || j >= n) return;
     pgShowAt = j;
     pgShowSwap(step > 0 ? 1 : -1);
   }
@@ -22641,6 +22670,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function pgShowRender(){
     if(pgShowAnim){ pgShowAnim.stop(); pgShowAnim = null; }
+    if(pgShowAt === -1 && anaHasStats()){ anaShowStats(); return; }
     if(pgShowAt < 0){ pgShowTitle(); return; }
     const d = state.drills[pgShowAt], n = state.drills.length;
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
@@ -22689,6 +22719,27 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgShortClub(name){
     return clean(name).replace(/\b(football|soccer)\s+club\b/ig, '').replace(/\b(f\.?c|s\.?c)\b\.?/ig, '').replace(/\s{2,}/g, ' ').trim();
   }
+  function anaShowScore(){ const x = isAna() ? anaMatch() : null, sc = x && anaScore(x.m); return sc ? sc[0] + ' – ' + sc[1] : ''; }
+  function anaHasStats(){ try{ const x = isAna() ? anaMatch() : null; return !!(x && (anaRows(x.m).length || anaScore(x.m))); }catch(e){ return false; } }
+  /* an analysis's first slide after the title: the score and all the numbers */
+  function anaShowStats(){
+    pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
+    pgShowEl.innerHTML = '';
+    const x = anaMatch(), sc = anaScore(x.m), rows = anaRows(x.m), n = state.drills.length;
+    const them = pgShortClub(clean(state.meta.opponent) || clean(x.m.them)) || 'Opponent';
+    pgShowEl.append(
+      h('div', {class:'pg-show-top'},
+        h('div', {class:'pg-show-title'}, h('span', {class:'pg-show-names'}, sessionName(state) ? h('span', {class:'pg-show-plan', text:sessionName(state)}) : null, h('span', {class:'pg-show-board', text:'Match stats'}))),
+        h('div', {class:'pg-show-count', text:n + (n === 1 ? ' board' : ' boards')}),
+        h('button', {type:'button', class:'pg-show-x', title:'Close (Esc)', 'aria-label':'Close', text:'✕', onclick:pgShowClose})),
+      h('div', {class:'pg-show-body ana-show-st'},
+        h('div', {class:'ana-show-score'}, h('span', {class:'ana-team', text:'Heidelberg'}), h('b', {text:sc ? sc[0] + ' – ' + sc[1] : 'vs'}), h('span', {class:'ana-team', text:them})),
+        rows.length ? anaBars(rows, 'ana-show-bars ana-show-all') : null),
+      h('div', {class:'pg-show-foot'},
+        h('button', {type:'button', class:'pg-show-nav', text:'‹ Back', onclick:function(){ pgShowGo(-1); }}),
+        h('div'),
+        h('button', {type:'button', class:'pg-show-nav', text:'Next ›', disabled:!n, onclick:function(){ pgShowGo(1); }})));
+  }
   function pgShowTitle(){
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
     pgShowEl.innerHTML = '';
@@ -22716,7 +22767,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('div', {class:'pg-show-body pg-ts'},
         h('div', {class:'pg-ts-logos'},
           badge(crest, 'Heidelberg United', 'pg-ts-us'),
-          opp ? h('span', {class:'pg-ts-v' + (isAna() && clean(state.meta.result) ? ' pg-ts-res' : ''), text:isAna() && clean(state.meta.result) ? clean(state.meta.result) : 'vs'}) : null,
+          opp ? h('span', {class:'pg-ts-v' + (isAna() && (anaShowScore() || clean(state.meta.result)) ? ' pg-ts-res' : ''), text:isAna() ? (anaShowScore() || clean(state.meta.result) || 'vs') : 'vs'}) : null,
           opp ? badge(oppLogo, oppName || opp, 'pg-ts-them') : null),
         h('h1', {class:'pg-ts-name'},
           h('span', {text:'Heidelberg United FC'}),
@@ -22733,6 +22784,99 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* ---------- 3D stadium view (Present mode): the board tilted back, players standing up, a stadium all round ---------- */
   function pgBoard3d(d){ return d.view === '3d' || d.around === 'stadium'; }
   /* ---------- new pre-game ---------- */
+  /* ---------- v4.27: the analysis's game — its match video, and the stats that come with it ---------- */
+  function anaMatch(s){ s = s || state; const id = s && s.anaMv; if(!id) return null; try{ const m = JSON.parse(hufcStore.getItem('hufc-match:' + id) || 'null'); return m ? {key:'hufc-match:' + id, m:m} : null; }catch(e){ return null; } }
+  function anaScore(m){
+    const a = (m && m.analysis) || {};
+    const g = a.veo && (a.veo.team || []).find(function(r){ return r.type === 'football_goal_total'; });
+    if(g && g.us && g.them && g.us.v != null && g.them.v != null) return [+g.us.v, +g.them.v];
+    const goals = (a.tags || []).filter(function(t){ return t.type === 'Goal'; });
+    if(goals.length){ const us = goals.filter(function(t){ return t.side !== 'them'; }).length; return [us, goals.length - us]; }
+    return null;
+  }
+  /* the team numbers, both sides: Veo's when it has them, otherwise the tags */
+  function anaRows(m){
+    const a = (m && m.analysis) || {}, v = a.veo, out = [];
+    if(v && Array.isArray(v.team) && v.team.length){
+      const by = {}; v.team.forEach(function(r){ by[r.type] = r; });
+      const val = function(r, side){ const x = r && r[side]; return x && x.v != null && !isNaN(+x.v) ? +x.v : null; };
+      const add = function(label, us, them, unit){ if(us == null && them == null) return; out.push({label:label, us:us, them:them, unit:unit || 'count'}); };
+      const t = function(k, label){ const r = by[k]; if(r) add(label || r.label, val(r, 'us'), val(r, 'them'), r.unit); };
+      t('football_possession_percentage', 'Possession');
+      t('football_attempts_total', 'Shots');
+      if(by.football_goal_total && by.football_save_total){
+        const g = by.football_goal_total, s = by.football_save_total;
+        add('Shots on target', (val(g, 'us') || 0) + (val(s, 'them') || 0), (val(g, 'them') || 0) + (val(s, 'us') || 0));
+      }
+      ['football_passes_completed_total', 'football_corner_total', 'football_free_kick_total', 'football_save_total', 'football_tackle_total', 'football_interception_total', 'football_duel_total', 'football_foul_total'].forEach(function(k){ t(k); });
+      return out;
+    }
+    const tags = a.tags || [];
+    AN_TYPES.concat(a.types || []).filter(function(x, i, l){ return l.indexOf(x) === i && x !== 'Goal'; }).forEach(function(ty){
+      const us = tags.filter(function(x){ return x.type === ty && x.side !== 'them'; }).length, them = tags.filter(function(x){ return x.type === ty && x.side === 'them'; }).length;
+      if(us || them) out.push({label:ty, us:us, them:them, unit:'count'});
+    });
+    return out;
+  }
+  function anaNum(v, unit){ if(v == null) return '–'; return unit === 'percent' ? Math.round(v) + '%' : unit === 'minute' ? Math.round(v) + ' min' : String(Math.round(v * 10) / 10); }
+  function anaBars(rows, cls){
+    return h('div', {class:'ana-bars' + (cls ? ' ' + cls : '')}, rows.map(function(r){
+      const a = +r.us || 0, b = +r.them || 0, t = a + b, pa = t ? a / t * 100 : 50;
+      return h('div', {class:'ana-bar'},
+        h('span', {class:'ana-v us', text:anaNum(r.us, r.unit)}),
+        h('div', {class:'ana-mid'}, h('span', {class:'ana-lbl', text:r.label}), h('div', {class:'ana-track'}, h('i', {class:'us', style:'width:' + pa.toFixed(1) + '%'}), h('i', {class:'them', style:'width:' + (100 - pa).toFixed(1) + '%'}))),
+        h('span', {class:'ana-v them', text:anaNum(r.them, r.unit)}));
+    }));
+  }
+  /* the pick at the top: your match videos, newest first */
+  function anaMvPick(){
+    const sel = h('select', {class:'ana-mv-sel', 'aria-label':'Match video'});
+    sel.appendChild(h('option', {value:'', text:'Choose the game…'}));
+    let list = [];
+    try{ list = mvList().filter(function(x){ return mvIsReal(x.m) && (inView(x.m) || x.m.id === state.anaMv); }); }catch(e){}
+    const dt = function(m){ try{ const L = anLoadLu(m.luId); return L ? luDateToIso(L.meta.date) || '' : ''; }catch(e){ return ''; } };
+    list.sort(function(a, b){ return dt(b.m).localeCompare(dt(a.m)) || (b.m.savedAt || 0) - (a.m.savedAt || 0); });
+    list.forEach(function(x){
+      const d = dt(x.m);
+      sel.appendChild(h('option', {value:x.m.id, text:mvTitle(x.m) + (d ? ' · ' + d.split('-').reverse().join('/') : ''), selected:x.m.id === state.anaMv}));
+    });
+    if(state.anaMv && !list.some(function(x){ return x.m.id === state.anaMv; })) sel.appendChild(h('option', {value:state.anaMv, text:'(a match video not on this device)', selected:true}));
+    sel.disabled = !canEdit(state);
+    sel.addEventListener('change', function(){
+      state.anaMv = sel.value || '';
+      const x = anaMatch();
+      if(x){
+        const m = x.m, L = anLoadLu(m.luId);
+        const opp = clean(m.them) || (L ? clean(L.meta.opponent) : '');
+        if(opp && !clean(state.meta.opponent)) state.meta.opponent = opp;
+        if(L && clean(L.meta.date) && !clean(state.meta.date)) state.meta.date = L.meta.date;
+        if(L && clean(L.meta.squad) && !clean(state.meta.squad)) state.meta.squad = L.meta.squad;
+        const sc = anaScore(m);
+        if(sc && !clean(state.meta.result)) state.meta.result = (sc[0] > sc[1] ? 'W' : sc[0] < sc[1] ? 'L' : 'D') + ' ' + sc[0] + '–' + sc[1];
+      }
+      pgRenderTop(); refreshComputed(); scheduleSave();
+    });
+    return sel;
+  }
+  /* under the details: the score and the numbers */
+  function anaStatsPanel(){
+    const old = document.getElementById('anaStats'); if(old) old.remove();
+    if(!isAna()) return;
+    const info = document.getElementById('info'); if(!info) return;
+    const x = anaMatch();
+    let body;
+    if(!state.anaMv) body = h('p', {class:'ana-hint', text:'Choose the game under Match video and its stats show here — the score, possession, shots and the rest, from Veo or from your tags.'});
+    else if(!x) body = h('p', {class:'ana-hint', text:'That match video isn’t on this device yet, so its stats can’t show here.'});
+    else {
+      const sc = anaScore(x.m), rows = anaRows(x.m);
+      const us = 'Heidelberg', them = pgShortClub(clean(state.meta.opponent) || clean(x.m.them)) || 'Opponent';
+      body = h('div', null,
+        h('div', {class:'ana-score'}, h('span', {class:'ana-team', text:us}), h('b', {text:sc ? sc[0] + ' – ' + sc[1] : 'vs'}), h('span', {class:'ana-team', text:them})),
+        rows.length ? anaBars(rows) : h('p', {class:'ana-hint', text:'No numbers for this game yet · get Veo’s stats or tag the match in its match video.'}),
+        h('button', {type:'button', class:'add-link no-print', style:'margin-top:10px', text:'Open the match video', onclick:function(){ flush(); anOpenMatch(x.key); }}));
+    }
+    info.after(h('section', {class:'ana-stats', id:'anaStats'}, h('div', {class:'ana-stats-h', text:'Match stats'}), body));
+  }
   function startNewAnalysis(){
     flush();
     setReadOnly(false);
