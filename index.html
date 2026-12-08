@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208131151">
+<meta name="hufc-build" content="20261208132351">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1326,8 +1326,8 @@ html.view-home #home.hs-classic{display:block; max-width:1100px; margin:16px aut
 #home[data-hpage="clips"] .home-block[data-hb]:not([data-hb="videos"]){display:none;}
 #home:not(.hs-classic) #vlSrcBar{display:none;}
 .hs-side .mi-sA, .hs-side .mi-sB{transform-box:view-box; transform-origin:13.3px 12px;}
-:is(.hs-nv, .hs-menu button):is(:hover, :active) .mi-sA, .hs-side .mi-sA{animation:hm-snipA 1.3s ease-in-out 1;}
-:is(.hs-nv, .hs-menu button):is(:hover, :active) .mi-sB, .hs-side .mi-sB{animation:hm-snipB 1.3s ease-in-out 1;}
+:is(.hs-nv, .hs-menu button):is(:hover, :active) .mi-sA{animation:hm-snipA 1.3s ease-in-out 1;}
+:is(.hs-nv, .hs-menu button):is(:hover, :active) .mi-sB{animation:hm-snipB 1.3s ease-in-out 1;}
 @keyframes hm-snipA{25%,35%{transform:rotate(-38deg)} 55%{transform:none} 75%,85%{transform:rotate(-38deg)} 100%{transform:none}}
 @keyframes hm-snipB{25%,35%{transform:rotate(38deg)} 55%{transform:none} 75%,85%{transform:rotate(38deg)} 100%{transform:none}}
 .vl-intro{color:#5b5d61; margin:0 0 14px; max-width:760px;}
@@ -20314,7 +20314,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either']},
+    {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons']},
     {v:'4.24', d:'8 Dec 2026', t:'Phases and tags for match clips · Video library & Clips', n:['Club library | Match video clips: the switch slides smoothly to the one you tap, and the clips fade in','Stats & Game time with a capital G — in the menu, its window and the Home button','The Video library is now called Video library & Clips, and its number in the menu counts every clip (club and match video clips)','Video library & Clips → Match video clips has the same phase buttons and tags as the Club library — Possession (IP1), Pressure (OP1), Set pieces… with how many clips each','Give a clip its phase and tags when you cut it (✂ Clip → Category, Tags), or later with ✎ Edit — on the clip in the Video library or in its match video','Cards show the clip’s phase in its colour and its tags; a board’s + From video library finds match clips by phase and tags too']},
     {v:'4.23', d:'8 Dec 2026', t:'Match clips like any other video', n:['Video library → Match video clips: tap a clip and it opens on its own, like a club library clip — just that clip plays (with its drawings once it’s been on a pre-game), with Add to a pre-game and Open in match video','A pre-game board’s + From video library has the match video clips too (Club library | Match video clips), so they go onto a board like any other video','Match clip cards show a picture from the clip']},
     {v:'4.22', d:'8 Dec 2026', t:'Match clips in the Video library', n:['Video library → Match video clips: every clip cut from a match video, in one place — search by clip name, player, opponent or note, and filter by team and year','Tap a clip and its match video opens right at it and plays it, ready to draw on, share or add to a pre-game','The library remembers which one you used last (Club library or Match video clips)']},
