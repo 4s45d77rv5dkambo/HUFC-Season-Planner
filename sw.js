@@ -1,5 +1,5 @@
 /* HUFC Session Planner — keeps the planner on the phone so it opens with no signal */
-const VERSION = 'B-379d9429';
+const VERSION = 'B-e37572a8';
 const CACHE = 'hufc-' + VERSION;
 const FILES = ["index.html", "lib-pdf.js", "lib-pdffonts.js", "lib-pptx.js", "logos.json", "manifest.webmanifest", "apple-touch-icon.png", "icon-180.png", "icon-192.png", "icon-512.png", "icon-512-maskable.png"];
 /* an update only downloads the files that changed: each file is checked with the website ("no-cache" asks whether it's
