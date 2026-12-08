@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208214708">
+<meta name="hufc-build" content="20261209071541">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3431,6 +3431,12 @@ html.pg-showing, html.pg-showing body{overflow:hidden;}
 .ana-band{display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:16px; padding:16px 22px; border-bottom:1px solid #26282a;}
 .ana-bt{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:22px; letter-spacing:.04em; text-transform:uppercase; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 .ana-bt.l{text-align:right;}
+.ana-bt{display:flex; align-items:center; gap:12px; white-space:normal; overflow:visible;} .ana-bt.l{justify-content:flex-end;}
+.ana-bn{line-height:1.05; min-width:0;}
+.ana-lg{flex:none; width:48px; height:48px; display:grid; place-items:center;} .ana-lg img{max-width:100%; max-height:100%; object-fit:contain;}
+.ana-lg.none{border-radius:50%; background:#26282a; color:#cfd1d3; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px;}
+.ana-band.sm .ana-lg{width:clamp(40px, 8vh, 80px); height:clamp(40px, 8vh, 80px);} .ana-band.sm .ana-lg.none{font-size:clamp(14px, 2.4vh, 22px);}
+@media (max-width:600px){ .ana-bt{flex-direction:column; gap:6px; text-align:center;} .ana-bt.l{flex-direction:column-reverse;} .ana-lg{width:36px; height:36px;} }
 .ana-bs{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:40px; line-height:1; color:#0d0e0f; background:var(--yellow); border-radius:8px; padding:4px 14px; white-space:nowrap;}
 .ana-tabs{display:flex; gap:2px; padding:8px 16px 0; border-bottom:1px solid #26282a; overflow-x:auto;}
 .ana-tabs button{border:0; background:none; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px; letter-spacing:.06em; text-transform:uppercase; color:#8d9094; padding:9px 12px; border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap;}
@@ -17017,7 +17023,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     const us = anUsShort(), opp = anOppShort(), H = anVeoHalf;
     const pick = function(side){ if(!side) return null; const x = H === 't' ? side.v : H === '1' ? side.p1 : side.p2; return x == null || isNaN(+x) ? null : +x; };
-    const team = (v.team || []).slice(), byType = {}; team.forEach(function(r){ byType[r.type] = r; });
+    const team = anVeoTeamAdj(a), byType = {}; team.forEach(function(r){ byType[r.type] = r; });   /* (with the coach's shot fixes) */
     /* shots on target: the goals scored, plus the shots the other keeper saved */
     (function(){
       const g = byType.football_goal_total, sv = byType.football_save_total; if(!g || !sv) return;
@@ -17027,6 +17033,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     })();
     /* Shots: less the ones the coach marked as crosses on the shot map */
     (function(){
+      return;   /* (the crosses come off in anVeoTeamAdj now) */
       const at = byType.football_attempts_total, fx = a.shotFix, E = a.veoEv; if(!at || !fx || !E || !E.sh) return;
       const n = {0:{v:0, p1:0, p2:0}, 1:{v:0, p1:0, p2:0}};
       E.sh.forEach(function(s){ if(fx[s[0] + '@' + s[6]] !== 'cross' || !n[s[0]]) return; const o = n[s[0]]; o.v++; if(s[1] === 1) o.p1++; else if(s[1] === 2) o.p2++; });
@@ -17263,9 +17270,54 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   anSbBtn.addEventListener('click', function(){ try{ localStorage.setItem('hufc-scorebug', anSbOn() ? 'off' : 'on'); }catch(e){} anSbKey = ''; anSbRender(); });
   let anSbKey = '', anSbLast = null, anSbGbT = 0;
   /* the goals and when they went in: Veo's match events, else Veo's goal moments, else the goals tagged on the video */
+  /* Veo's own result for a shot: 2 goal, 1 saved, 0 anything else */
+  function anShotOwn(E, s){ if(s[4]) return 2; return (E.sv || []).some(function(v){ return v[0] !== s[0] && v[4] - s[6] >= 0 && v[4] - s[6] <= 4; }) ? 1 : 0; }
+  /* every shot, with the goals Veo logged without a shot */
+  function anShotsAll(E){
+    const out = (E.sh || []).slice();
+    (E.gl || []).forEach(function(g){ if(!(E.sh || []).some(function(s){ return s[0] === g[0] && s[4] && Math.abs(s[6] - g[3]) <= 4; })) out.push([g[0], g[1], 0, 0, 1, g[2], g[3]]); });
+    return out;
+  }
+  /* Veo's team numbers, with the coach's fixes on the shot map: a changed result, a shot that was really a cross */
+  function anVeoTeamAdj(a){
+    const v = a && a.veo; if(!v || !Array.isArray(v.team)) return [];
+    const cp = function(x){ return x ? Object.assign({}, x) : x; };
+    const team = v.team.map(function(r){ return Object.assign({}, r, {us:cp(r.us), them:cp(r.them)}); });
+    const E = a.veoEv, fix = a.shotFix || {}, rf = a.shotRes || {};
+    if(!E || !E.sh) return team;
+    const by = {}; team.forEach(function(r){ by[r.type] = r; });
+    const bump = function(type, side, half, d){
+      const r = by[type]; if(!r) return; const o = r[side ? 'them' : 'us']; if(!o) return;
+      ['v', half === 1 ? 'p1' : half === 2 ? 'p2' : ''].forEach(function(f){ if(f && o[f] != null && !isNaN(+o[f])) o[f] = Math.max(0, +o[f] + d); });
+    };
+    anShotsAll(E).forEach(function(s){
+      const key = anShotKey(s), sd = s[0], hf = s[1];
+      if(sd !== 0 && sd !== 1) return;
+      if(fix[key] === 'cross'){ bump('football_attempts_total', sd, hf, -1); if(!s[4]) bump('football_shots_total', sd, hf, -1); return; }
+      if(rf[key] == null) return;
+      const own = anShotOwn(E, s), nw = +rf[key]; if(own === nw) return;
+      if(own === 2){ bump('football_goal_total', sd, hf, -1); bump('football_shots_total', sd, hf, 1); }
+      if(nw === 2){ bump('football_goal_total', sd, hf, 1); bump('football_shots_total', sd, hf, -1); }
+      if(own === 1) bump('football_save_total', 1 - sd, hf, -1);
+      if(nw === 1) bump('football_save_total', 1 - sd, hf, 1);
+    });
+    return team;
+  }
+  /* a goal Veo logged that the coach has changed to something else is no goal on the scoreboard; a shot changed to a goal is */
+  function anGoalKept(a, g){
+    const E = a.veoEv || {}, rf = a.shotRes || {};
+    const sh = (E.sh || []).find(function(s){ return s[0] === g[0] && s[4] && Math.abs(s[6] - g[3]) <= 4; });
+    const k = sh ? anShotKey(sh) : g[0] + '@' + g[3];
+    return rf[k] == null || +rf[k] === 2;
+  }
+  function anSbExtra(a){
+    const E = a.veoEv || {}, rf = a.shotRes || {}, out = [];
+    (E.sh || []).forEach(function(s){ if(!s[4] && +rf[anShotKey(s)] === 2 && (a.shotFix || {})[anShotKey(s)] !== 'cross') out.push({us:s[0] === 0, t:+s[6] || 0, who:''}); });
+    return out;
+  }
   function anSbGoals(a){
     const E = a.veoEv;
-    if(E && Array.isArray(E.gl) && E.gl.length) return E.gl.map(function(g){ let who = ''; try{ if(g[0] === 0 && g[2] >= 0) who = (g[2] + ' ' + (anVeoNameOf(g[2]) || '')).trim(); }catch(e){} return {us:g[0] === 0, t:+g[3] || 0, who:who}; });
+    if(E && Array.isArray(E.gl) && (E.gl.length || anSbExtra(a).length)) return E.gl.filter(function(g){ return anGoalKept(a, g); }).map(function(g){ let who = ''; try{ if(g[0] === 0 && g[2] >= 0) who = (g[2] + ' ' + (anVeoNameOf(g[2]) || '')).trim(); }catch(e){} return {us:g[0] === 0, t:+g[3] || 0, who:who}; }).concat(anSbExtra(a)).sort(function(x, y){ return x.t - y.t; });
     const mo = a.veo && Array.isArray(a.veo.moments) ? a.veo.moments.filter(function(x){ return x && x.type === 'Goal'; }) : [];
     if(mo.length) return mo.map(function(x){ return {us:x.side !== 'them', t:+x.t || 0}; });
     return (a.tags || []).filter(function(t){ return t.type === 'Goal'; }).map(function(t){ let who = ''; try{ if(t.pid) who = anPlayerLabel(t.pid); }catch(e){} return {us:t.side !== 'them', t:+t.t || 0, who:who}; });
@@ -17404,7 +17456,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     try{ if(typeof anSbRender === 'function'){ anSbKey = ''; anSbRender(); } }catch(e){}
     const el = document.querySelector('#anModal .an-head-a .an-vs'); if(!el || !anM) return;
     const a = anData(); let us = null, them = null;
-    const g = a.veo && (a.veo.team || []).find(function(r){ return r.type === 'football_goal_total'; });
+    const g = a.veo && anVeoTeamAdj(a).find(function(r){ return r.type === 'football_goal_total'; });
     if(g && g.us && g.them && g.us.v != null && g.them.v != null){ us = +g.us.v; them = +g.them.v; }
     else {
       const goals = (a.tags || []).filter(function(t){ return t.type === 'Goal'; });
@@ -17736,9 +17788,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             const rs = h('select', {class:'an-map-sel', 'aria-label':'Result', onchange:function(e){
               const v = +e.target.value; a.shotRes = a.shotRes || {};
               if(v === own) delete a.shotRes[key]; else a.shotRes[key] = v;
-              anSave(); anRenderStats(); }});
-            [[2, 'Goal'], [0, 'Missed'], [4, 'Woodwork'], [3, 'Blocked'], [1, 'Saved']].forEach(function(r){
-              const op = h('option', {value:String(r[0]), text:r[1] + (r[0] === own && resFix[key] != null ? ' (Veo)' : '')}); if(r[0] === k || (k === -1 && r[0] === 0)) op.selected = true; rs.appendChild(op); });
+              anSave(); anRenderStats(); try{ anHeadScore(); }catch(e){} }});
+            [['On target', [[2, 'Goal'], [1, 'Saved']]], ['Off target', [[0, 'Missed'], [4, 'Woodwork'], [3, 'Blocked']]]].forEach(function(grp){
+              const og = h('optgroup', {label:grp[0]});
+              grp[1].forEach(function(r){ const op = h('option', {value:String(r[0]), text:r[1] + ' · ' + grp[0].toLowerCase() + (r[0] === own && resFix[key] != null ? ' (Veo)' : '')}); if(r[0] === k || (k === -1 && r[0] === 0)) op.selected = true; og.appendChild(op); });
+              rs.appendChild(og); });
             pick.appendChild(rs);
           }
           if(anCanEdit()) pick.appendChild(h('button', {type:'button', class:'an-map-b', text:moved[key] ? 'Move shot ✓' : 'Move shot', onclick:function(){ anSmEdit = 'pos:' + key; anRenderStats(); }}));
@@ -20472,6 +20526,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   const SET_HISTORY = [
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
     {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door','The shot, pass and possession maps’ pitch has the D at each box and the corner arcs','The possession map shows which way the team attacked with a long arrow (in place of the note)']},
+    {v:'4.30', d:'9 Dec 2026', t:'Fixed shots change the numbers', n:['Change a shot’s result on the shot map (goal, saved, missed, woodwork, blocked) and the numbers change with it: the score, Goals, Shots on target, Attempts not scored and the other keeper’s Saves, for the game and its half','The result list is split into On target (goal, saved) and Off target (missed, woodwork, blocked)','A shot marked as a cross comes off Shots','Analysis: the score band shows both clubs’ full names and logos','In the match video’s Stats, its scoreboard and score, and in an analysis']},
     {v:'4.28', d:'8 Dec 2026', t:'Analysis: all the stats and the maps', n:['An analysis shows all of the game’s numbers from Veo (not just some), and its shot map, pass map and possession map — with the same team, half and player picks as in the match video','▶ Present: after the title, Match stats, then a slide for each map, then the boards','The numbers in their categories: Possession, Shooting, Set pieces, Defending and Discipline','The stats slide fits the screen, and it no longer runs off the top']},
     {v:'4.27', d:'8 Dec 2026', t:'Analysis: the game’s stats', n:['Choose the game under Match video at the top of an analysis — it fills in the opponent, date and result','Its stats show under the details: the score, and possession, shots, shots on target, passes, corners and the rest side by side (Veo’s numbers, or your tags)','▶ Present: after the title slide, a slide with the score and all the numbers']},
     {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons','New Pre-games icon: a tactics board with a 4-3-3 and its keeper — they hop, keeper first, when you rest on or tap it']},
@@ -22911,7 +22966,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function anaMatch(s){ s = s || state; const id = s && s.anaMv; if(!id) return null; try{ const m = JSON.parse(hufcStore.getItem('hufc-match:' + id) || 'null'); return m ? {key:'hufc-match:' + id, m:m} : null; }catch(e){ return null; } }
   function anaScore(m){
     const a = (m && m.analysis) || {};
-    const g = a.veo && (a.veo.team || []).find(function(r){ return r.type === 'football_goal_total'; });
+    const g = a.veo && anVeoTeamAdj(a).find(function(r){ return r.type === 'football_goal_total'; });
     if(g && g.us && g.them && g.us.v != null && g.them.v != null) return [+g.us.v, +g.them.v];
     const goals = (a.tags || []).filter(function(t){ return t.type === 'Goal'; });
     if(goals.length){ const us = goals.filter(function(t){ return t.side !== 'them'; }).length; return [us, goals.length - us]; }
@@ -22919,12 +22974,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* the team numbers, both sides: Veo's when it has them, otherwise the tags */
   function anaRows(m){
-    const a = (m && m.analysis) || {}, v = a.veo, out = [];
+    const a = (m && m.analysis) || {}, v = a.veo, out = [], vT = v ? anVeoTeamAdj(a) : [];
     if(v && Array.isArray(v.team) && v.team.length){
-      const by = {}; v.team.forEach(function(r){ by[r.type] = r; });
+      const by = {}; vT.forEach(function(r){ by[r.type] = r; });
       const val = function(r, side){ const x = r && r[side]; return x && x.v != null && !isNaN(+x.v) ? +x.v : null; };
       const add = function(label, us, them, unit){ if(us == null && them == null) return; out.push({label:label, us:us, them:them, unit:unit || 'count'}); };
-      v.team.forEach(function(r){
+      vT.forEach(function(r){
         if(!r || r.type === 'football_goal_total') return;
         add(r.type === 'football_attempts_total' ? 'Shots' : r.label || anVeoLabel(r.type), val(r, 'us'), val(r, 'them'), r.unit);
         if(r.type === 'football_attempts_total' && by.football_goal_total && by.football_save_total){
@@ -23045,8 +23100,18 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return h('div', {class:'ana-grid' + (cls ? ' ' + cls : '')}, groups.map(function(g){ return h('div', {class:'ana-gcat'}, h('div', {class:'ana-gh', text:g.name}), anaRowsEl(g.rows)); }));
   }
   function anaBand(x, sm){
-    const sc = anaScore(x.m), T = anaTeams(x);
-    return h('div', {class:'ana-band' + (sm ? ' sm' : '')}, h('div', {class:'ana-bt l', text:T[0]}), h('div', {class:'ana-bs', text:sc ? sc[0] + ' – ' + sc[1] : 'vs'}), h('div', {class:'ana-bt', text:T[1]}));
+    const sc = anaScore(x.m);
+    const us = clean(x.m.us) || AN_US_DEFAULT, them = clean(state.meta.opponent) || clean(x.m.them) || 'Opponent';
+    const logo = function(name, mine){
+      let src = '';
+      try{ if(mine){ const big = document.querySelector('img.crest'); src = (big && big.src) || luLogoFor(name) || ''; } else src = luLogoFor(name) || ''; }catch(e){}
+      if(src) return h('span', {class:'ana-lg'}, h('img', {src:src, alt:''}));
+      return h('span', {class:'ana-lg none', text:(name.match(/\b[A-Za-z]/g) || ['?']).slice(0, 3).join('').toUpperCase()});
+    };
+    return h('div', {class:'ana-band' + (sm ? ' sm' : '')},
+      h('div', {class:'ana-bt l'}, h('span', {class:'ana-bn', text:us}), logo(us, true)),
+      h('div', {class:'ana-bs', text:sc ? sc[0] + ' – ' + sc[1] : 'vs'}),
+      h('div', {class:'ana-bt'}, logo(them, false), h('span', {class:'ana-bn', text:them})));
   }
   /* the key numbers beside a map */
   function anaMapSide(x, which){
