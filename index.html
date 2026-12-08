@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208210545">
+<meta name="hufc-build" content="20261208211730">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3430,7 +3430,25 @@ html.pg-showing, html.pg-showing body{overflow:hidden;}
 .ana-track i.us{background:#e8b400;} .ana-track i.them{background:#b4b6b2;}
 .ana-mv-sel{width:100%; height:34px; font:inherit; font-size:14px; border:0; border-bottom:1px solid var(--ink); background:transparent; padding:0;}
 .ana-show-bars{margin-top:clamp(8px, 2vh, 22px); width:min(760px, 92vw); gap:clamp(4px, 1vh, 9px);}
-.pg-show-body.ana-show-st{display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:auto;}
+.pg-show-body.ana-show-st{display:flex; flex-direction:column; align-items:center; justify-content:flex-start; overflow:auto;}
+.pg-show-body.ana-show-st > :first-child{margin-top:auto;} .pg-show-body.ana-show-st > :last-child{margin-bottom:auto;}
+.ana-maps{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:12px; align-items:start;}
+.ana-maps .an-map{margin:0;}
+.ana-show-map .ana-maps.one{display:block; width:min(94vw, calc((100vh - 380px) * 1.5)); min-width:min(94vw, 420px);}
+.ana-cats{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:18px 32px; max-width:980px; margin:0 auto;}
+.ana-cat-h{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px; letter-spacing:.12em; text-transform:uppercase; color:#0d0e0f; border-bottom:2px solid var(--yellow); padding-bottom:3px; margin-bottom:9px;}
+.ana-cat .ana-bars{max-width:none;}
+.ana-cats.ana-show-all{width:min(1240px, 95vw); max-width:none; grid-template-columns:repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap:clamp(10px, 2vh, 22px) clamp(20px, 3vw, 40px); align-items:start;}
+.ana-show-all .ana-cat{background:rgba(255,255,255,.05); border-radius:12px; padding:clamp(8px, 1.4vh, 14px) clamp(10px, 1.4vw, 18px);}
+.ana-show-all .ana-cat-h{color:var(--yellow); font-size:clamp(14px, 2vh, 18px);}
+.ana-show-all .ana-bars{gap:clamp(4px, 1vh, 10px);}
+.ana-show-all .ana-bar{grid-template-columns:auto minmax(0,1fr) auto; gap:10px;} .ana-show-all .ana-v{min-width:44px; white-space:nowrap;}
+.ana-show-all .ana-v{color:#fff; font-size:clamp(16px, 2.6vh, 24px);} .ana-show-all .ana-lbl{color:#9a9da1; font-size:clamp(11px, 1.6vh, 14px);}
+.ana-show-all .ana-track{height:8px;} .ana-show-all .ana-track i.us{background:var(--yellow);} .ana-show-all .ana-track i.them{background:#55585c;}
+.ana-show-all.ana-bars{width:min(1180px, 94vw);}
+@media (min-width:900px){ .ana-show-all.ana-bars{display:grid; grid-template-columns:1fr 1fr; column-gap:clamp(28px, 5vw, 72px); row-gap:clamp(6px, 1.4vh, 14px);} }
+@media (max-height:760px){ .ana-show-all .ana-v{font-size:clamp(16px, 2.6vh, 22px);} .ana-show-all .ana-lbl{font-size:12px; margin-bottom:1px;} .ana-show-score b{font-size:clamp(30px, 7vh, 60px);} }
+.ana-show-map .an-map{padding:12px 14px 10px;} .ana-show-map .an-map-t{font-size:18px;} .ana-show-map .an-map-leg{font-size:14px;}
 .ana-show-score{display:flex; align-items:center; justify-content:center; gap:clamp(12px, 3vw, 28px); width:min(900px, 94vw); margin-bottom:clamp(8px, 2.5vh, 26px);}
 .ana-show-score b{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:clamp(36px, 9vh, 84px); line-height:1; background:var(--yellow); color:#0d0e0f; border-radius:12px; padding:4px 18px; white-space:nowrap;}
 .ana-show-score .ana-team{color:#fff; font-size:clamp(18px, 4vh, 38px);}
@@ -15807,7 +15825,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return a;
   }
   function anTypes(){ return AN_TYPES.concat(anData().types.filter(function(t){ return AN_TYPES.indexOf(t) === -1; })); }
-  function anCanEdit(){ return !!anM && canEdit(anM); }
+  let anaMapsRO = false;   /* (an analysis is showing a match's maps: nothing can be changed from there) */
+  function anCanEdit(){ return !anaMapsRO && !!anM && canEdit(anM); }
   function anSave(){
     if(!anM || !anCanEdit()) return;
     anM.savedAt = Date.now();
@@ -16646,7 +16665,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
 
   /* ---------- stats ---------- */
+  let anaMapsRedraw = null;   /* (a pick on an analysis's map: that map is redrawn, not the match video's) */
   function anRenderStats(){
+    if(anaMapsRedraw){ const f = anaMapsRedraw; f(); return; }
     const box = document.getElementById('anStats'); if(!box) return;
     /* where everything around it is scrolled to now; kept the same height while it's redrawn, then put back */
     const sc = [];
@@ -20371,6 +20392,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
+    {v:'4.28', d:'8 Dec 2026', t:'Analysis: all the stats and the maps', n:['An analysis shows all of the game’s numbers from Veo (not just some), and its shot map, pass map and possession map — with the same team, half and player picks as in the match video','▶ Present: after the title, Match stats, then a slide for each map, then the boards','The numbers in their categories: Possession, Shooting, Set pieces, Defending and Discipline','The stats slide fits the screen, and it no longer runs off the top']},
     {v:'4.27', d:'8 Dec 2026', t:'Analysis: the game’s stats', n:['Choose the game under Match video at the top of an analysis — it fills in the opponent, date and result','Its stats show under the details: the score, and possession, shots, shots on target, passes, corners and the rest side by side (Veo’s numbers, or your tags)','▶ Present: after the title slide, a slide with the score and all the numbers']},
     {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons','New Pre-games icon: a tactics board with a 4-3-3 and its keeper — they hop, keeper first, when you rest on or tap it']},
     {v:'4.24', d:'8 Dec 2026', t:'Phases and tags for match clips · Video library & Clips', n:['Club library | Match video clips: the switch slides smoothly to the one you tap, and the clips fade in','Stats & Game time with a capital G — in the menu, its window and the Home button','The Video library is now called Video library & Clips, and its number in the menu counts every clip (club and match video clips)','Video library & Clips → Match video clips has the same phase buttons and tags as the Club library — Possession (IP1), Pressure (OP1), Set pieces… with how many clips each','Give a clip its phase and tags when you cut it (✂ Clip → Category, Tags), or later with ✎ Edit — on the clip in the Video library or in its match video','Cards show the clip’s phase in its colour and its tags; a board’s + From video library finds match clips by phase and tags too']},
@@ -22480,7 +22502,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgPresent(i){
     syncBoards();
     if(!state.drills.length) return;
-    pgShowAt = i ? Math.max(0, Math.min(state.drills.length - 1, i)) : (anaHasStats() ? -2 : -1);   /* -1: the title slide (an analysis with its game: -2 the title, -1 the stats) */
+    pgShowAt = i ? Math.max(0, Math.min(state.drills.length - 1, i)) : -1 - anaExtras().length;   /* the title slide (and before the boards, an analysis's stats and maps) */
     if(!pgShowEl){
       pgShowEl = h('div', {class:'pg-show', role:'dialog', 'aria-modal':'true', 'aria-label':'Present to players'});
       document.body.appendChild(pgShowEl);
@@ -22622,7 +22644,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   let pgShowT = 0;
   function pgShowGo(step){
     const n = state.drills.length, j = pgShowAt + step;
-    if(j < (anaHasStats() ? -2 : -1) || j >= n) return;
+    if(j < -1 - anaExtras().length || j >= n) return;
     pgShowAt = j;
     pgShowSwap(step > 0 ? 1 : -1);
   }
@@ -22671,7 +22693,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function pgShowRender(){
     if(pgShowAnim){ pgShowAnim.stop(); pgShowAnim = null; }
-    if(pgShowAt === -1 && anaHasStats()){ anaShowStats(); return; }
+    if(pgShowAt < 0){ const ex = anaExtras(), k = pgShowAt + ex.length; if(k >= 0 && ex[k]){ anaShowExtra(ex[k]); return; } }
     if(pgShowAt < 0){ pgShowTitle(); return; }
     const d = state.drills[pgShowAt], n = state.drills.length;
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
@@ -22722,7 +22744,30 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function anaShowScore(){ const x = isAna() ? anaMatch() : null, sc = x && anaScore(x.m); return sc ? sc[0] + ' – ' + sc[1] : ''; }
   function anaHasStats(){ try{ const x = isAna() ? anaMatch() : null; return !!(x && (anaRows(x.m).length || anaScore(x.m))); }catch(e){ return false; } }
-  /* an analysis's first slide after the title: the score and all the numbers */
+  function anaExtras(){
+    if(!isAna()) return [];
+    const x = anaMatch(); if(!x) return [];
+    const out = []; try{ if(anaRows(x.m).length || anaScore(x.m)) out.push('stats'); }catch(e){}
+    try{ if(anaHasMaps(x.m)){ const E = x.m.analysis.veoEv; if(E.sh) out.push('m0'); if(E.ps) out.push('m1'); if(E.po) out.push('m2'); } }catch(e){}
+    return out;
+  }
+  /* an analysis's slides after the title: the score and all the numbers, then each map */
+  function anaShowExtra(kind){ if(kind === 'stats'){ anaShowStats(); return; } anaShowMap(+kind.slice(1)); }
+  function anaShowMap(which){
+    pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
+    pgShowEl.innerHTML = '';
+    const x = anaMatch(), n = state.drills.length;
+    pgShowEl.append(
+      h('div', {class:'pg-show-top'},
+        h('div', {class:'pg-show-title'}, h('span', {class:'pg-show-names'}, sessionName(state) ? h('span', {class:'pg-show-plan', text:sessionName(state)}) : null, h('span', {class:'pg-show-board', text:['Shot map', 'Pass map', 'Possession map'][which]}))),
+        h('div', {class:'pg-show-count', text:n + (n === 1 ? ' board' : ' boards')}),
+        h('button', {type:'button', class:'pg-show-x', title:'Close (Esc)', 'aria-label':'Close', text:'✕', onclick:pgShowClose})),
+      h('div', {class:'pg-show-body ana-show-st ana-show-map'}, anaMaps(x, which)),
+      h('div', {class:'pg-show-foot'},
+        h('button', {type:'button', class:'pg-show-nav', text:'‹ Back', onclick:function(){ pgShowGo(-1); }}),
+        h('div'),
+        h('button', {type:'button', class:'pg-show-nav', text:'Next ›', disabled:!n && pgShowAt === -1, onclick:function(){ pgShowGo(1); }})));
+  }
   function anaShowStats(){
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
     pgShowEl.innerHTML = '';
@@ -22739,7 +22784,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('div', {class:'pg-show-foot'},
         h('button', {type:'button', class:'pg-show-nav', text:'‹ Back', onclick:function(){ pgShowGo(-1); }}),
         h('div'),
-        h('button', {type:'button', class:'pg-show-nav', text:'Next ›', disabled:!n, onclick:function(){ pgShowGo(1); }})));
+        h('button', {type:'button', class:'pg-show-nav', text:'Next ›', disabled:!n && pgShowAt === -1, onclick:function(){ pgShowGo(1); }})));
   }
   function pgShowTitle(){
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
@@ -22802,14 +22847,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const by = {}; v.team.forEach(function(r){ by[r.type] = r; });
       const val = function(r, side){ const x = r && r[side]; return x && x.v != null && !isNaN(+x.v) ? +x.v : null; };
       const add = function(label, us, them, unit){ if(us == null && them == null) return; out.push({label:label, us:us, them:them, unit:unit || 'count'}); };
-      const t = function(k, label){ const r = by[k]; if(r) add(label || r.label, val(r, 'us'), val(r, 'them'), r.unit); };
-      t('football_possession_percentage', 'Possession');
-      t('football_attempts_total', 'Shots');
-      if(by.football_goal_total && by.football_save_total){
-        const g = by.football_goal_total, s = by.football_save_total;
-        add('Shots on target', (val(g, 'us') || 0) + (val(s, 'them') || 0), (val(g, 'them') || 0) + (val(s, 'us') || 0));
-      }
-      ['football_passes_completed_total', 'football_corner_total', 'football_free_kick_total', 'football_save_total', 'football_tackle_total', 'football_interception_total', 'football_duel_total', 'football_foul_total'].forEach(function(k){ t(k); });
+      v.team.forEach(function(r){
+        if(!r || r.type === 'football_goal_total') return;
+        add(r.type === 'football_attempts_total' ? 'Shots' : r.label || anVeoLabel(r.type), val(r, 'us'), val(r, 'them'), r.unit);
+        if(r.type === 'football_attempts_total' && by.football_goal_total && by.football_save_total){
+          const g = by.football_goal_total, s = by.football_save_total;
+          add('Shots on target', (val(g, 'us') || 0) + (val(s, 'them') || 0), (val(g, 'them') || 0) + (val(s, 'us') || 0));
+        }
+      });
       return out;
     }
     const tags = a.tags || [];
@@ -22819,9 +22864,50 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     });
     return out;
   }
+  /* which = null: all three maps; 0 shot map, 1 pass map, 2 possession map */
+  function anaHasMaps(m){ const E = m && m.analysis && m.analysis.veoEv; return !!(E && (E.sh || E.ps || E.po)); }
+  function anaMaps(x, which){
+    const host = h('div', {class:'ana-maps' + (which == null ? '' : ' one')});
+    const draw = function(){
+      host.innerHTML = '';
+      const wrap = h('div'), was = anM, wasRO = anaMapsRO;
+      anM = x.m; anaMapsRO = true;
+      try{ anShotEndsTried[x.m.id] = 1; anVeoMaps(wrap, x.m.analysis || {}); }
+      catch(e){ console.warn(e); }
+      finally{ anM = was; anaMapsRO = wasRO; }
+      const cards = [].slice.call(wrap.querySelectorAll('.an-maps > .an-map'));
+      if(!cards.length){ host.appendChild(h('p', {class:'ana-hint', text:'No maps for this game yet · get Veo’s stats in its match video (Veo stats ✓) to add the shot, pass and possession maps.'})); return; }
+      (which == null ? cards : [cards[which]]).forEach(function(c){ if(c) host.appendChild(c); });
+    };
+    /* a pick on a map (team, half, player, a shot): the match's context while it's handled, then this map redrawn */
+    const on = function(){
+      if(host._on) return; host._on = 1;
+      const was = anM, wasRO = anaMapsRO, wasR = anaMapsRedraw;
+      anM = x.m; anaMapsRO = true; anaMapsRedraw = draw;
+      setTimeout(function(){ anM = was; anaMapsRO = wasRO; anaMapsRedraw = wasR; host._on = 0; }, 0);
+    };
+    ['pointerdown', 'click', 'change', 'keydown'].forEach(function(ev){ host.addEventListener(ev, on, true); });
+    draw();
+    return host;
+  }
   function anaNum(v, unit){ if(v == null) return '–'; return unit === 'percent' ? Math.round(v) + '%' : unit === 'minute' ? Math.round(v) + ' min' : String(Math.round(v * 10) / 10); }
+  const ANA_CATS = [['Possession', /possession|time on the ball|pass|dribble|touch|build-up|turnover lost/i],
+    ['Shooting', /shot|attempt|chance|goal(?! kick)|xg|on target/i],
+    ['Set pieces', /corner|free kick|penalt|goal kick|throw/i],
+    ['Defending', /tackle|intercept|duel|save|loose|clearance|block|recover|press won|turnover won/i],
+    ['Discipline', /foul|card|offside|yellow|red/i]];
+  function anaCat(r){ const t = (r.label || '') + ' ' + (r.type || '').replace(/_/g, ' '); for(let i = 0; i < ANA_CATS.length; i++){ if(ANA_CATS[i][1].test(t)) return ANA_CATS[i][0]; } return 'Other'; }
   function anaBars(rows, cls){
-    return h('div', {class:'ana-bars' + (cls ? ' ' + cls : '')}, rows.map(function(r){
+    const groups = [];
+    rows.forEach(function(r){ const c = anaCat(r); let g = groups.find(function(x){ return x.name === c; }); if(!g){ g = {name:c, rows:[]}; groups.push(g); } g.rows.push(r); });
+    const order = ANA_CATS.map(function(c){ return c[0]; }).concat(['Other']);
+    groups.sort(function(a, b){ return order.indexOf(a.name) - order.indexOf(b.name); });
+    return h('div', {class:'ana-cats' + (cls ? ' ' + cls : '')}, groups.map(function(g){
+      return h('div', {class:'ana-cat'}, h('div', {class:'ana-cat-h', text:g.name}), anaBars0(g.rows));
+    }));
+  }
+  function anaBars0(rows){
+    return h('div', {class:'ana-bars'}, rows.map(function(r){
       const a = +r.us || 0, b = +r.them || 0, t = a + b, pa = t ? a / t * 100 : 50;
       return h('div', {class:'ana-bar'},
         h('span', {class:'ana-v us', text:anaNum(r.us, r.unit)}),
@@ -22874,6 +22960,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       body = h('div', null,
         h('div', {class:'ana-score'}, h('span', {class:'ana-team', text:us}), h('b', {text:sc ? sc[0] + ' – ' + sc[1] : 'vs'}), h('span', {class:'ana-team', text:them})),
         rows.length ? anaBars(rows) : h('p', {class:'ana-hint', text:'No numbers for this game yet · get Veo’s stats or tag the match in its match video.'}),
+        anaHasMaps(x.m) ? h('div', {class:'ana-stats-h', style:'margin-top:18px', text:'Maps'}) : null,
+        anaHasMaps(x.m) ? anaMaps(x, null) : null,
         h('button', {type:'button', class:'add-link no-print', style:'margin-top:10px', text:'Open the match video', onclick:function(){ flush(); anOpenMatch(x.key); }}));
     }
     info.after(h('section', {class:'ana-stats', id:'anaStats'}, h('div', {class:'ana-stats-h', text:'Match stats'}), body));
