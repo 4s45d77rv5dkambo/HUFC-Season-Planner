@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261208214526">
+<meta name="hufc-build" content="20261208214708">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2159,6 +2159,12 @@ td.gt-an{font-size:14px; text-transform:none;}
 .an-map-svg .shot:hover .dot, .an-map-svg .shot:focus-visible .dot{stroke:#fff; stroke-width:.9;}
 .an-map-leg{display:flex; gap:6px 14px; flex-wrap:wrap; font-size:12px; color:#5c5c58; margin-top:8px; align-items:center;}
 .an-map-leg span{display:inline-flex; align-items:center; gap:5px;}
+.an-map-att{display:flex; align-items:center; gap:10px; margin-top:8px; font:600 12px/1.2 'Barlow', sans-serif; color:#5c5c58;}
+.an-map-att.l{flex-direction:row-reverse;}
+.an-att-ar{flex:1; display:flex; align-items:center;} .an-att-ar i{flex:1; height:2px; border-radius:1px; margin-right:-1px;} .an-att-ar svg{flex:none; width:12px; height:12px; display:block;}
+.an-map-att.l .an-att-ar{flex-direction:row-reverse;} .an-map-att.l .an-att-ar i{margin:0 0 0 -1px;} .an-map-att.l .an-att-ar svg{transform:scaleX(-1);}
+.ana-sl .an-map-att{font-size:14px;}
+.ana-rep .an-map-att{color:#b9bcc0;}
 .an-map-leg .dir{margin-left:auto;}
 .an-map-line{font-size:12px; color:#5c5c58; margin-top:6px; min-height:16px;}
 .an-map-f{display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:-2px 0 8px;}
@@ -17579,9 +17585,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const s = S('svg', {class:'an-map-svg', viewBox:'-3 -2 111 72', role:'img', 'aria-label':label});
       const g = S('g', {fill:'none', stroke:'rgba(255,255,255,.32)', 'stroke-width':'.35'}, s);
       S('rect', {x:0, y:0, width:105, height:68}, g); S('line', {x1:52.5, y1:0, x2:52.5, y2:68}, g); S('circle', {cx:52.5, cy:34, r:9.15}, g);
+      S('path', {d:'M1 0A1 1 0 0 1 0 1M104 0A1 1 0 0 0 105 1M0 67A1 1 0 0 1 1 68M104 68A1 1 0 0 1 105 67'}, g);   /* the corner arcs */
       [0, 1].forEach(function(R){
         S('rect', {x:R ? 88.5 : 0, y:13.85, width:16.5, height:40.3}, g); S('rect', {x:R ? 99.5 : 0, y:24.85, width:5.5, height:18.3}, g);
         S('rect', {x:R ? 105 : -1.8, y:30.34, width:1.8, height:7.32}, g); S('circle', {cx:R ? 94 : 11, cy:34, r:.45, fill:'rgba(255,255,255,.4)', stroke:'none'}, g);
+        S('path', {d:R ? 'M88.5 26.69A9.15 9.15 0 0 0 88.5 41.31' : 'M16.5 26.69A9.15 9.15 0 0 1 16.5 41.31'}, g);   /* the D */
       });
       return s;
     };
@@ -17846,7 +17854,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         });
       }
       card.appendChild(svg);
-      card.appendChild(h('div', {class:'an-map-leg'}, h('span', {text:'Where they had the ball, as a share of all their touches' + (OH ? '' : ' (drawn the way they attacked in the 1st half)')}), h('span', {class:'dir', text:dirFor(sd, ref)})));
+      { const left = arrowFor(sd, ref) === '←', ar = h('span', {class:'an-att-ar'}); ar.innerHTML = '<i style="background:' + c + '"></i><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M12 6L1 .8V11.2Z" fill="' + c + '"/></svg>';
+        card.appendChild(h('div', {class:'an-map-att' + (left ? ' l' : ''), title:'The way ' + (sd ? opp : us) + ' attacked'}, h('span', {class:'an-att-t', text:(sd ? opp : us) + ' attack'}), ar)); }
       grp.appendChild(card);
     })();
     wrap.appendChild(grp);
@@ -20462,7 +20471,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
-    {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door']},
+    {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door','The shot, pass and possession maps’ pitch has the D at each box and the corner arcs','The possession map shows which way the team attacked with a long arrow (in place of the note)']},
     {v:'4.28', d:'8 Dec 2026', t:'Analysis: all the stats and the maps', n:['An analysis shows all of the game’s numbers from Veo (not just some), and its shot map, pass map and possession map — with the same team, half and player picks as in the match video','▶ Present: after the title, Match stats, then a slide for each map, then the boards','The numbers in their categories: Possession, Shooting, Set pieces, Defending and Discipline','The stats slide fits the screen, and it no longer runs off the top']},
     {v:'4.27', d:'8 Dec 2026', t:'Analysis: the game’s stats', n:['Choose the game under Match video at the top of an analysis — it fills in the opponent, date and result','Its stats show under the details: the score, and possession, shots, shots on target, passes, corners and the rest side by side (Veo’s numbers, or your tags)','▶ Present: after the title slide, a slide with the score and all the numbers']},
     {v:'4.25', d:'8 Dec 2026', t:'Clips in the menu', n:['Clips has its own place in the menu (Video → Clips, with scissors): every clip cut from a match video, with its search, phases and tags','The Video library is back to its own name and shows the club’s clips; each has its own count in the menu','A board’s + From video library still lets you pick from either','The Clips scissors snip when you rest on or tap Clips in the menu, like the other icons','New Pre-games icon: a tactics board with a 4-3-3 and its keeper — they hop, keeper first, when you rest on or tap it']},
