@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209102332">
+<meta name="hufc-build" content="20261209103435">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -818,6 +818,17 @@ button{cursor:pointer;}
 .rs-focus{display:block; font-weight:400; color:var(--grey); font-size:14px;}
 .rs-dur{white-space:nowrap; font-variant-numeric:tabular-nums; width:1%;}
 .runsheet tfoot td{border-bottom:none; border-top:2px solid var(--black); font-weight:600;}
+/* v4.31: practices at the same time */
+.runsheet tbody tr.rs-together td{background:var(--paper);}
+.runsheet tbody tr.rs-together td:first-child{padding-left:10px; box-shadow:inset 3px 0 0 var(--yellow);}
+.rs-par-btn{display:inline-block; margin:0 0 0 8px; padding:1px 9px; border:1px dashed var(--line); border-radius:20px; background:transparent;
+  font:500 12px/1.6 inherit; font-family:inherit; color:var(--muted); cursor:pointer; vertical-align:1px; white-space:nowrap; transition:color .15s, border-color .15s, background .15s;}
+.rs-par-btn:hover{color:var(--black); border-color:var(--grey);}
+.rs-par-btn.on{border:1px solid var(--yellow); background:var(--yellow); color:var(--black);}
+.rs-sum{display:block; font-weight:400; font-size:12.5px; color:var(--grey);}
+body.read-only .rs-par-btn:not(.on), html.print-sim .rs-par-btn:not(.on){display:none;}
+body.read-only .rs-par-btn, html.print-sim .rs-par-btn{pointer-events:none;}
+@media print{ .rs-par-btn:not(.on){display:none !important;} .rs-par-btn{pointer-events:none;} }
 .runsheet .muted{color:var(--muted); font-weight:400;}
 /* the practice lengths and the line under each practice name: plain black, not bold */
 .runsheet tbody .rs-dur, .runsheet tbody .rs-dur .muted, .runsheet tbody .rs-focus, .runsheet tbody .rs-focus .muted{color:var(--black); font-weight:400;}
@@ -9500,11 +9511,22 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function durWidth(v){ return (Math.max(1, String(v == null ? '' : v).length) + 0.15) + 'ch'; }
   function dur(d){ const n = parseFloat(String(d.duration == null ? '' : d.duration).replace(',', '.')); return isNaN(n) || n < 0 ? 0 : Math.round(n * 100) / 100; }   /* (half minutes count: 7.5) */
 
+  /* v4.31: each practice's start and end (minutes from the start), with practices set to run at the same time as the one above
+     starting together; total = the real time on the clock, sum = all the practices' minutes added up */
+  function planClock(drills){
+    const out = []; let bs = 0, be = 0, sum = 0;
+    (drills || []).forEach(function(d, i){
+      const m = dur(d); sum += m;
+      if(i > 0 && d && d.par){ out.push({a:bs, b:bs + m, par:true}); be = Math.max(be, bs + m); }
+      else { bs = be; be = bs + m; out.push({a:bs, b:bs + m, par:false}); }
+    });
+    return {times:out, total:Math.round(be * 100) / 100, sum:Math.round(sum * 100) / 100};
+  }
   /* Total time (and the start – finish times) at the top of a session */
   function fillTotal(){
     if(isPre()) return;
     const start = parseTime(state.meta.time);
-    const total = state.drills.reduce(function(a, d){ return a + dur(d); }, 0);
+    const total = planClock(state.drills).total;
     const tv = document.getElementById('totalVal'), ts = document.getElementById('totalSub');
     if(!tv || !ts) return;
     tv.textContent = fmtMin(total) + ' min';
@@ -9514,7 +9536,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function refreshComputed(){
     if(isPre()){ pgRefresh(); return; }
     const start = parseTime(state.meta.time);
-    const total = state.drills.reduce(function(a, d){ return a + dur(d); }, 0);
+    const clk = planClock(state.drills), total = clk.total;
     const tv = document.getElementById('totalVal'), ts = document.getElementById('totalSub');
     if(tv){
       setTextIf(tv, fmtMin(total) + ' min');
@@ -9537,14 +9559,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         ));
       }
       const tbody = h('tbody');
-      let t = 0;
       state.drills.forEach(function(d, i){
-        const a = t, b = t + dur(d); t = b;
+        const ct = clk.times[i], a = ct.a, b = ct.b, nx = clk.times[i + 1];
         const time = start ? fmtTime(start.min + a, start.twelve) + '–' + fmtTime(start.min + b, start.twelve) : fmtMin(a) + '–' + fmtMin(b) + '′';
-        tbody.appendChild(h('tr', null,
+        const grouped = ct.par || !!(nx && nx.par);
+        tbody.appendChild(h('tr', {class:grouped ? 'rs-together' : ''},
           h('td', {class:'rs-time', text:time}),
           h('td', {class:'rs-name'},
             h('a', {href:'#drill-' + d.id, text:(i+1) + '. ' + (d.name || 'Untitled practice')}),
+            i > 0 ? h('button', {type:'button', class:'rs-par-btn' + (ct.par ? ' on' : ''), 'data-i':String(i), 'aria-pressed':ct.par ? 'true' : 'false',
+              title:ct.par ? 'Runs at the same time as practice ' + i + ' — tap to run it after instead' : 'Run this practice at the same time as practice ' + i,
+              text:ct.par ? 'Same time as ' + i : '+ Same time'}) : null,
             d.focus ? h('span', {class:'rs-focus', text:d.focus}) : null
           ),
           h('td', {class:'rs-dur', text:fmtMin(dur(d)) + ' min' + (clean(d.split) ? ' · ' + splitNorm(d.split) : '')})
@@ -9557,7 +9582,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('tfoot', null, h('tr', null,
           h('td', {class:'rs-time', text:start ? 'Finish ' + fmtTime(start.min + total, start.twelve) : ''}),
           h('td', {text:state.drills.length + (state.drills.length === 1 ? ' practice' : ' practices')}),
-          h('td', {class:'rs-dur', text:fmtMin(total) + ' min'})
+          h('td', {class:'rs-dur'}, fmtMin(total) + ' min', clk.sum !== total ? h('span', {class:'rs-sum', text:fmtMin(clk.sum) + ' min of practices'}) : null)
         ))
       ));
       if(out.innerHTML !== wrap.innerHTML) wrap.replaceChildren.apply(wrap, Array.prototype.slice.call(out.childNodes));
@@ -9570,6 +9595,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const pfc = document.getElementById('printFooterCoach'); if(pfc) setTextIf(pfc, fcs.length ? (fcs.length > 1 ? 'Coaches: ' : 'Coach: ') + fcs.join(', ') : '');
     document.querySelectorAll('.drill-no').forEach(function(n, i){ setTextIf(n, String(i + 1)); });
   }
+  document.addEventListener('click', function(e){
+    const b = e.target && e.target.closest && e.target.closest('.rs-par-btn'); if(!b) return;
+    e.preventDefault(); e.stopPropagation();
+    if(readOnly || isPre()) return;
+    const d = state.drills[+b.dataset.i]; if(!d) return;
+    if(d.par) delete d.par; else d.par = true;
+    scheduleSave(); refreshComputed();
+  });
   /* (text put on the page only when it's different: rewriting the same words on every key press made the phone redraw) */
   function setTextIf(el, v){ if(el && el.textContent !== v) el.textContent = v; }
 
@@ -9911,7 +9944,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function practiceHasContent(d){
     return !!((d.items && d.items.length) || clean(d.focus) || (d.notes || []).some(function(f){ return clean(f.value); }));
   }
-  function practiceSnapshot(d){ const c = JSON.parse(JSON.stringify(d)); delete c.id; delete c.libHash; delete c.mk; delete c.mkOpen; return c; }
+  function practiceSnapshot(d){ const c = JSON.parse(JSON.stringify(d)); delete c.id; delete c.libHash; delete c.mk; delete c.mkOpen; delete c.par; return c; }
   /* who made a practice in a session: the coach who added it, or (a session's starting practices) whoever first fills it in */
   function drillMaker(){ try{ return meIds()[0] || null; }catch(e){ return null; } }
   function drillClaim(plan){
@@ -10902,7 +10935,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* one saved-session card; used on the Home page and in the Open… window */
   function sessionCard(x, redraw){
     const s = x.plan, m = s.meta, f = s.focus || {};
-    const total = s.drills.reduce(function(a, d){ return a + dur(d); }, 0), pre = isPre(s);
+    const total = planClock(s.drills).total, pre = isPre(s);
     const clipN = pre ? s.drills.reduce(function(a, d){ return a + (d.clips || []).length; }, 0) : 0;
     const isOpen = !document.documentElement.classList.contains('view-home') && x.key === storageKey;
     const card = h('div', {class:'session-card' + (isOpen ? ' is-open' : ''), role:'button', tabindex:'0', title:isOpen ? 'This session is open now' : 'Open this session'},
@@ -20607,6 +20640,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.31', d:'9 Dec 2026', t:'Practices at the same time', n:['Run-sheet: “+ Same time” on a practice runs it at the same time as the one above — they start together, the longer one decides when the next practice starts','The finish time and the session’s length are the real time on the clock (with the practices’ minutes added up underneath), on the run-sheet, at the top and on the Home cards']},
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
     {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door','The shot, pass and possession maps’ pitch has the D at each box and the corner arcs','The possession map shows which way the team attacked with a long arrow (in place of the note)']},
     {v:'4.30', d:'9 Dec 2026', t:'Fixed shots change the numbers', n:['Change a shot’s result on the shot map (goal, saved, missed, woodwork, blocked) and the numbers change with it: the score, Goals, Shots on target, Attempts not scored and the other keeper’s Saves, for the game and its half','The result list is split into On target (goal, saved) and Off target (missed, woodwork, blocked)','A shot marked as a cross comes off Shots','Analysis: the score band shows both clubs’ full names and logos','An analysis’s match stats no longer stay on the page when you open a session plan or pre-game after it','No Folder picker on a session plan: its Squad / Group box decides which teams it’s under (lineups, pre-games and analyses keep it)','A session for teams in a row shows as U18–23, and your own session saved once per team becomes one session under all those teams — only when everything but the team is the same','Settings → Data storage → Recently removed: a session joined with another team’s copy, or deleted on another device, is kept on this device for 60 days and can be brought back','A shot Veo wrongly flagged as a goal (not on its scoreboard) and fixed by you leaves the score and Goals as they are','In the match video’s Stats, its scoreboard and score, and in an analysis']},
@@ -20761,6 +20795,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     {v:'1.1', d:'12 Oct 2026', t:'Diagrams, PDF and PowerPoint', n:['Draw practices: players, keepers, balls, cones, areas and lines — rotate and zoom', 'Save as PDF or editable PowerPoint slides', 'Saved practices: every practice you build is kept to reuse', 'Works on a phone']},
     {v:'1.0', d:'11 Oct 2026', t:'The first session plan', n:['The Heidelberg United training session plan: run-sheet, practices with pitch diagrams and session review', 'Prints on A4 with the club crest and watermark']}
   ];
+  SET_HISTORY.sort(function(a, b){ const x = String(a.v).split('.').map(Number), y = String(b.v).split('.').map(Number); return (y[0] - x[0]) || ((y[1] || 0) - (x[1] || 0)); });
   const SET_TABS = [
     ['guide', 'How to use', '📖'], ['account', 'Account', '👤'], ['teams', 'My teams', '⚽'], ['drive', 'Google Drive', '☁️'], ['sessions', 'New sessions', '📋'],
     ['lineups', 'Matchday lineups', {html:'<svg viewBox="0 0 24 24" width="22" height="22"><rect x="3.5" y="1" width="17" height="22" rx="2" fill="#2e9d5b" stroke="#1f7a43" stroke-width=".8"/><path d="M3.5 12h17" stroke="#fff" stroke-width=".9" opacity=".85"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#fff" stroke-width=".9" opacity=".85"/><path d="M8.5 23v-3h7v3M8.5 1v3h7V1" fill="none" stroke="#fff" stroke-width=".9" opacity=".85"/><circle cx="12" cy="20.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="6.6" cy="16.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="10.2" cy="17.2" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="13.8" cy="17.2" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="17.4" cy="16.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="8" cy="11.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="12" cy="12.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="16" cy="11.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="7.4" cy="5.8" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="12" cy="4.6" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/><circle cx="16.6" cy="5.8" r="1.45" fill="#ffd400" stroke="#0d0e0f" stroke-width=".55"/></svg>'}], ['data', 'Data storage', '💾'], ['club', 'Club & sharing', {crest:true}], ['about', 'About', 'ℹ']
