@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209135407">
+<meta name="hufc-build" content="20261209140130">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -11603,23 +11603,19 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             const d0 = state.drills.find(function(z){ return z.id === did; });
             if(d0){ if(await pgBoardAddMc(d0, x.key, c.id, true)){ showToast('Added to “' + (sessionName(state) || 'your pre-game') + '” · ' + (clean(d0.name) || 'board')); vlRender(); } return; }
           }
-          showToast('Adding “' + (clean(c.name) || 'the clip') + '”…');
-          const r = await anClipForBoard(x.key, c.id);
-          if(!r){ showToast('Couldn’t make that clip’s video · open its match video, then add the clip again'); return; }
           let s = null; try{ s = JSON.parse(hufcStore.getItem(key)); }catch(e){}
           const d = s && (s.drills || []).find(function(z){ return z.id === did; });
           if(!d){ showToast('That pre-game has changed · try again'); return; }
-          const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title};
-          try{
-            if(window.hufcDesktop && window.hufcDesktop.saveVideo){
-              const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
-              if(sv && sv.file) clip.local = sv.file; else await pgMedia.put(id, r.blob);
-            } else await pgMedia.put(id, r.blob);
-          }catch(e){ showToast('There isn’t room on this device for that clip'); return; }
+          /* straight on, as that stretch of the match video (its own video comes along in the background) */
+          let players = []; { const keepM = anM; try{ anM = x.m; players = (c.pids || []).map(function(p){ try{ return anPlayerLabel(p); }catch(e){ return ''; } }).filter(Boolean); }finally{ anM = keepM; } }
+          const clip = {id:newId(), kind:'mc', mkey:x.key, cid:c.id, from:Math.max(0, +c.start || 0), to:Math.max((+c.start || 0) + 0.5, +c.end || (+c.start || 0) + 10),
+            title:clean(c.name) + (players.length ? ' — ' + players.join(', ') : ''), name:clean(c.name)};
+          if(s.ana && clean(c.note)) clip.note = clean(c.note);
           d.clips = Array.isArray(d.clips) ? d.clips : []; d.clips.push(clip);
           s.savedAt = Date.now();
           try{ hufcStore.setItem(key, JSON.stringify(s)); }catch(e){ showToast('This device is out of space'); return; }
-          clubSyncSoon(); driveSoon();
+          clubSyncSoon();
+          pgMcLater(key, did, clip, c);
           anClipMarkBoard(x.key, c.id, {pg:s.planId || key.slice(LS_PREFIX.length), did:did, name:clean(d.name) || 'board'});
           showToast('Added to “' + (sessionName(s) || 'your pre-game') + '” · ' + (clean(d.name) || 'board'));
           vlRender();
@@ -11748,7 +11744,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const mcs = vlMcList().sort(function(a, b){ return (b.c.at || 0) - (a.c.at || 0); });
     if(!all.length && !mcs.length){ showToast('The video library is empty · add clips to it first (menu → Video library), or cut clips from a match video (menu → Clips)'); return; }
     let src = (vlState.src === 'match' && mcs.length) || !all.length ? 'match' : '';
-    const mcHad = {}; mcs.forEach(function(x){ if((x.c.boards || []).some(function(b){ return b.did === d.id; })) mcHad[x.c.id] = 1; });
+    const mcHad = {}; mcs.forEach(function(x){
+      const mark = (x.c.boards || []).some(function(b){ return b.did === d.id; }), nm = clean(x.c.name).toLowerCase();
+      if((d.clips || []).some(function(z){ return z && (z.cid === x.c.id || z.mcid === x.c.id || (mark && !z.cid && !z.mcid && nm && clean(z.title).toLowerCase().indexOf(nm) === 0)); })) mcHad[x.c.id] = 1;
+    });
     const srcBar = h('div', {class:'vl-srcs vl-pk-srcs', role:'group', 'aria-label':'Which clips'});
     const drawSrc = function(){
       vlSeg(srcBar, [['', 'Club library', all.length], ['match', 'Match video clips', mcs.length]], src, function(k){ if(src === k) return; src = k; drawSrc(); phOpts(); draw(); vlSwapIn(grid); });
@@ -19112,6 +19111,15 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(opened && out) closeAnalysis();
     return out;
   }
+  function anClipUnmarkBoard(mkey, cid, did){
+    try{
+      const m = JSON.parse(hufcStore.getItem(mkey)); const c = m && ((m.analysis || {}).clips || []).find(function(x){ return x.id === cid; });
+      if(!c || !(c.boards || []).some(function(b){ return b.did === did; })) return;
+      c.boards = c.boards.filter(function(b){ return b.did !== did; }); if(!c.boards.length) delete c.boards;
+      m.savedAt = Date.now(); hufcStore.setItem(mkey, JSON.stringify(m)); clubSyncSoon();
+      if(anM && anKey === mkey){ anM = m; }
+    }catch(e){}
+  }
   /* remember on the clip which board it went onto */
   function anClipMarkBoard(mkey, cid, b){
     try{
@@ -20727,7 +20735,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.37', d:'9 Dec 2026', t:'No more frozen clips', n:['Fixed: a clip’s video could freeze while its sound kept going — it was made while the app was in the background. Making a clip now waits while the app is in the background and carries on when you’re back','A clip plays from the match video whenever that’s on this device','“↻ Make video again” on a clip in the match video remakes a video that went wrong']},
+    {v:'4.37', d:'9 Dec 2026', t:'No more frozen clips', n:['Fixed: a clip taken off a board still showed “✓ On the board”, so it couldn’t go back on','“Add to a pre-game” from Clips is instant too','Fixed: a clip’s video could freeze while its sound kept going — it was made while the app was in the background. Making a clip now waits while the app is in the background and carries on when you’re back','A clip plays from the match video whenever that’s on this device','“↻ Make video again” on a clip in the match video remakes a video that went wrong']},
     {v:'4.36', d:'9 Dec 2026', t:'Mini map in your clips', n:['A clip you cut from a match with Veo’s player positions shows the mini map, so you can show where everyone is — the players out of the picture too','It’s there when the clip plays on a board, in Present, in Clips and in the video you share; untick “Mini map in the clip” to leave it out of a clip']},
     {v:'4.34', d:'9 Dec 2026', t:'Fixes', n:['Fixed: removing a video clip from a pre-game board could delete the video that a board in Saved boards still plays','Fixed (iPhone, iPad and the planner in a browser): the mini map and scoreboard switches on a match video went back on each time the app opened, and the clip pictures in Clips were made again every time — they now stay']},
     {v:'4.35', d:'9 Dec 2026', t:'Clips onto a board straight away', n:['A match clip goes onto an analysis or pre-game board straight away and plays from the match video — no more waiting while it’s copied','When the clip already has its own video on this device, that copy (with any drawings) is made in the background and quietly takes its place']},
@@ -22705,7 +22713,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       let has = false; try{ has = !!(await anClipUrl(mc)); }catch(e){}
       if(!has) return;
       const r = await anClipForBoard(ref.mkey, ref.cid); if(!r) return;
-      const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:ref.title};
+      const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:ref.title, mkey:ref.mkey, mcid:ref.cid};
       try{
         if(window.hufcDesktop && window.hufcDesktop.saveVideo){
           const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
@@ -22733,7 +22741,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     setStatus('Adding the clip…', 'saving');
     const r = await anClipForBoard(mkey, cid);
     if(!r){ setStatus(document.getElementById('anModal').hidden ? 'Couldn’t make that clip’s video · open its match video, then add the clip again' : 'Open the match video, then add the clip again', 'warn'); return false; }
-    const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title};
+    const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title, mkey:mkey, mcid:cid};
     if(isAna()) try{ const mm = JSON.parse(hufcStore.getItem(mkey)); const mc = mm && ((mm.analysis || {}).clips || []).find(function(z){ return z.id === cid; }); if(mc && clean(mc.note)) clip.note = clean(mc.note); }catch(e){}
     try{
       if(window.hufcDesktop && window.hufcDesktop.saveVideo){
@@ -22938,6 +22946,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           syncBoards();
           d.clips.splice(d.clips.indexOf(c), 1);
           rerender(); saveLocal();
+          if(c.mkey && (c.cid || c.mcid)) anClipUnmarkBoard(c.mkey, c.cid || c.mcid, d.id);
           if(c.kind === 'file'){ pgForget(c.id, c.local); if(c.drive) driveForget(c.drive); }
           if(c.kind === 'asset') pgForgetAsset(c.asset);
           showToast('Removed “' + (clean(c.title) || 'clip') + '”', undo);
