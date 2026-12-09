@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209140130">
+<meta name="hufc-build" content="20261209141610">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -18999,7 +18999,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         if(r && r.file) c.local = r.file; else await pgMedia.put('an-' + c.id, blob);
       } else await pgMedia.put('an-' + c.id, blob);
       try{ if(pgUrls['an-' + c.id]){ URL.revokeObjectURL(pgUrls['an-' + c.id]); delete pgUrls['an-' + c.id]; } }catch(e){}
-      delete c.virtual; anSave(); anRenderClips();
+      delete c.virtual; c.recV = 2; anSave(); anRenderClips();   /* (recV 2: made with the frozen-clip fix) */
     }catch(e){}
     return blob;
   }
@@ -22708,7 +22708,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* its own video, made in the background (one at a time) when the clip already has a video on this device — then it takes the place of the stretch */
   let pgMcQ = Promise.resolve();
   function pgMcLater(pkey, did, ref, mc){
-    if(!mc || mc.virtual) return;   /* (only a stretch of the match so far: it keeps playing from the match) */
+    if(!mc || mc.virtual || !(mc.recV >= 2)) return;   /* (only a stretch of the match so far, or a video made before the frozen-clip fix: it keeps playing from the match) */
     pgMcQ = pgMcQ.then(async function(){
       let has = false; try{ has = !!(await anClipUrl(mc)); }catch(e){}
       if(!has) return;
@@ -22731,7 +22731,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       d.clips[i] = clip; return true;
     };
     if(typeof state !== 'undefined' && state && storageKey === pkey){
-      if(typeof liveBusy === 'function' && liveBusy() && tries < 30){ setTimeout(function(){ pgMcSwap(pkey, did, refId, clip, tries + 1); }, 2000); return; }
+      const playing = Array.prototype.some.call(document.querySelectorAll('.pg-clip-player video, .pg-show-video video'), function(v){ return !v.paused && !v.ended; });
+      if(((typeof liveBusy === 'function' && liveBusy()) || playing) && tries < 300){ setTimeout(function(){ pgMcSwap(pkey, did, refId, clip, tries + 1); }, 2000); return; }
       syncBoards(); if(put(state)){ rerender(); saveLocal(); driveSoon(); }
       return;
     }
