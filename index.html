@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209134842">
+<meta name="hufc-build" content="20261209135407">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2243,6 +2243,9 @@ td.gt-an{font-size:14px; text-transform:none;}
 .an-row-veo{display:inline-flex; align-items:center; justify-content:center; margin-left:6px; padding:1px 6px; border-radius:999px; background:#e7f3ea; color:#1f7a45; font-size:10px; font-weight:700; letter-spacing:.06em; line-height:1.4; vertical-align:1px;}
 #anStats > *{flex-shrink:0;}
 .an-minimap{position:absolute; top:10px; right:10px; z-index:3; pointer-events:none; border-radius:6px;}
+.pg-vid .pg-minimap{top:8px; right:8px; z-index:2;}
+.an-cut-map{display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; cursor:pointer; margin:2px 0; width:max-content;}
+.an-cut-map input{width:18px; height:18px; accent-color:var(--black); margin:0;}
 .an-minimap[hidden]{display:none;}
 .an-sb{position:absolute; top:.8em; left:.8em; z-index:3; display:flex; align-items:stretch; height:2.1em; font-family:'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight:600; font-size:15px; line-height:1; letter-spacing:.04em; text-transform:uppercase; color:#fff; background:rgba(14,14,14,.86); border-radius:.35em; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,.35); pointer-events:none; user-select:none;}
 .an-sb[hidden]{display:none;}
@@ -11506,29 +11509,32 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* ---------- v4.23: a match clip on its own, like a club library clip ---------- */
   function vlMcDrawn(c){ return (c.marks || []).some(function(k){ return k && k.shapes && k.shapes.length; }); }
   /* the match's video on this device (or on Google Drive), without opening the match */
-  async function vlMcMatchUrl(x){
+  async function vlMcMatchUrl(x, here){
     const m = x.m;
     if(anFiles[x.key] && anFiles[x.key].url) return anFiles[x.key].url;
     if(anDesk()){ let fp = null; try{ fp = hufcStore.getItem(AN_PATH_PREFIX + m.id); }catch(e){} if(fp) return anFileUrl(fp); }
     let b = null; try{ b = await pgMedia.get('mvf-' + m.id); }catch(e){}
     if(!b){ try{ b = await anDlBlob(m.id); }catch(e){} }
     if(b){ const u = URL.createObjectURL(b); anFiles[x.key] = {url:u, name:((m.analysis || {}).file || {}).name || 'video'}; return u; }
+    if(here) return '';   /* (on this device only: not streamed from Google Drive) */
     try{ const d = (m.drive && !driveGone[m.drive.id] && m.drive) || driveSameVideo(m); const u = driveStreamUrl(d); if(u) return u; }catch(e){}
     return '';
   }
   /* what plays: the drawn version (made when it went on a pre-game or was shared), the clip's own file, or that stretch of the match */
   async function vlMcSrc(x){
-    const c = x.c, drawn = vlMcDrawn(c);
-    if(drawn && c.bakeStamp){
-      try{ if(c.bakeStamp === anMarksStamp(JSON.parse(JSON.stringify(c)))){ const b = await pgMedia.get('anb-' + c.id); if(b) return {url:URL.createObjectURL(b), revoke:true}; } }catch(e){}
+    const c = x.c, drawn = vlMcDrawn(c), wantMap = anClipWantsMap(c, x.m);
+    if((drawn || wantMap) && c.bakeStamp){
+      try{ if(c.bakeStamp === anBakeStamp(JSON.parse(JSON.stringify(c)), x.m)){ const b = await pgMedia.get('anb-' + c.id); if(b) return {url:URL.createObjectURL(b), revoke:true}; } }catch(e){}
     }
+    const MT = wantMap ? await anTrackGet(x.m) : null;
+    if(!drawn){ const lu = await vlMcMatchUrl(x, true); if(lu){ const fr = Math.max(0, +c.start || 0); return {url:lu, seg:{from:fr, to:Math.max(fr + 0.5, +c.end || fr + 10)}, map:MT ? {T:MT, off:0} : null}; } }
     let own = '';
     if(!c.virtual){ try{ own = await anClipUrl(c) || ''; }catch(e){} }
-    if(own && !drawn) return {url:own};
+    if(own && !drawn) return {url:own, map:MT ? {T:MT, off:+c.start || 0} : null};
     const mu = await vlMcMatchUrl(x);
     const from = Math.max(0, +c.start || 0), to = Math.max(from + 0.5, +c.end || from + 10);
-    if(mu) return {url:mu, seg:{from:from, to:to}, nodraw:drawn};
-    if(own) return {url:own, nodraw:drawn};
+    if(mu) return {url:mu, seg:{from:from, to:to}, nodraw:drawn, map:MT ? {T:MT, off:0} : null};
+    if(own) return {url:own, nodraw:drawn, map:MT ? {T:MT, off:+c.start || 0} : null};
     return null;
   }
   function vlMcView(x){
@@ -11567,7 +11573,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         return;
       }
       if(r.revoke) made = r.url;
-      const pv = pgVideo(r.url, name, r.seg || null);
+      const pv = pgVideo(r.url, name, r.seg || null, r.map);
       player.appendChild(pv);
       if(r.nodraw) noDraw.hidden = false;
       const v = pv.querySelector('video');
@@ -17227,6 +17233,21 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     offs[n] = Math.min(p, u.length);
     return {t0:+meta.t0, dt:+meta.dt, n:n, u:u, offs:offs};
   }
+  const anTrackCache = {};
+  function anTrackGet(m){
+    const meta = m && m.analysis && m.analysis.veoTrack; if(!meta || !m.id) return Promise.resolve(null);
+    if(anTrack && anTrackFor === m.id) return Promise.resolve(anTrack);
+    const k = m.id + ':' + (meta.n || 0) + ':' + (meta.t0 || 0);
+    if(!anTrackCache[k]) anTrackCache[k] = pgMedia.get('mvt-' + m.id).then(function(st){
+      if(typeof st !== 'string') return null;
+      const T = anTrackDecode(meta, st); try{ anTrackFix(T, m.analysis.veoEv); }catch(e){ T.flip = []; }
+      return T;
+    }).catch(function(){ return null; });
+    return anTrackCache[k];
+  }
+  /* a clip shows the mini map when its match has Veo's positions (unless switched off for that clip) */
+  function anClipWantsMap(c, m){ return !!(c && c.map !== false && m && m.analysis && m.analysis.veoTrack); }
+  function anBakeStamp(c, m){ return anMarksStamp(c) + (anClipWantsMap(c, m) ? '+map' : ''); }
   function anTrackLoad(){
     const id = anM ? anM.id : null, meta = anM && anM.analysis && anM.analysis.veoTrack;
     if(anTrackFor === id && (anTrack || !meta)){ anMapRender(); return; }
@@ -17324,8 +17345,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return out;
   }
   /* one of Veo's moments: everyone's positions (with any run Veo put on the wrong team swapped back) */
-  function anMapFrame(i){
-    const T = anTrack, out = anFrameK(i, T);
+  function anMapFrame(i, T){
+    T = T || anTrack; const out = anFrameK(i, T);
     if(T && T.flip && T.flip.length) out.forEach(function(o){ if(o.k === 5) return; for(let j = 0; j < T.flip.length; j++){ const f = T.flip[j]; if(f.id === o.id && i >= f.s && i <= f.e){ o.k = o.k <= 2 ? o.k + 2 : o.k - 2; break; } } });
     return out;
   }
@@ -17348,6 +17369,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(anMapCv.width !== cw || anMapCv.height !== ch){ anMapCv.width = cw; anMapCv.height = ch; }
     const g = anMapCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
     const k = cw / 210; g.setTransform(k, 0, 0, k, 0, 0);
+    anMapPaint(g, anTrack, anVideo.currentTime);
+  }
+  /* v4.36: the mini map (pitch and everyone's positions at match time t, from track T) on a canvas set to 210 × 136 units */
+  function anMapPaint(g, T, t){
     const P = 4, PW = 210 - 2 * P, PH = 136 - 2 * P;
     /* the pitch: a faint tint and thin lines, so the video shows through */
     g.fillStyle = 'rgba(0,0,0,0.22)'; g.beginPath(); if(g.roundRect) g.roundRect(0, 0, 210, 136, 5); else g.rect(0, 0, 210, 136); g.fill();
@@ -17370,10 +17395,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       g.fillStyle = 'rgba(255,255,255,0.85)';
       [sx, 105, 210 - sx].forEach(function(x){ g.beginPath(); g.arc(x, 68, 1.1, 0, Math.PI * 2); g.fill(); }); }
     /* where everyone is at the video's moment (between two of Veo's moments, in between) */
-    const T = anTrack, f = (anVideo.currentTime - T.t0) / T.dt; if(!(f >= 0 && f <= T.n - 1)) return;
-    let i = Math.floor(f), w = f - i, A = anMapFrame(i), B = w > 0.001 ? anMapFrame(i + 1) : [];
-    if(!A.length){ for(let b = 1; b <= 4 && !A.length; b++){ A = anMapFrame(i - b); } w = 0; B = []; }   /* (a short gap in Veo's positions: hold the last ones) */
-    if(!A.length) for(let b = 1; b <= 2 && !A.length; b++){ A = anMapFrame(i + 1 + b); }
+    if(!T) return;
+    const f = (t - T.t0) / T.dt; if(!(f >= 0 && f <= T.n - 1)) return;
+    let i = Math.floor(f), w = f - i, A = anMapFrame(i, T), B = w > 0.001 ? anMapFrame(i + 1, T) : [];
+    if(!A.length){ for(let b = 1; b <= 4 && !A.length; b++){ A = anMapFrame(i - b, T); } w = 0; B = []; }   /* (a short gap in Veo's positions: hold the last ones) */
+    if(!A.length) for(let b = 1; b <= 2 && !A.length; b++){ A = anMapFrame(i + 1 + b, T); }
     const nb = {}; B.forEach(function(o){ nb[o.k + ':' + o.id] = o; });
     const X = function(v){ return P + Math.max(-0.02, Math.min(1.02, v)) * PW; }, Y = function(v){ return P + Math.max(-0.02, Math.min(1.02, 1 - v)) * PH; };   /* (Veo's width runs the other way up: flipped, as Veo's own mini map draws it) */
     const pts = A.map(function(a){ const b = nb[a.k + ':' + a.id]; const ok = b && Math.abs(b.x - a.x) < 0.1 && Math.abs(b.y - a.y) < 0.1;
@@ -17386,7 +17412,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       g.fill(); g.strokeStyle = (o.k === 2 || o.k === 4) ? '#ffffff' : '#111111'; g.lineWidth = (o.k === 2 || o.k === 4) ? 1.1 : 0.5; g.stroke();
     });
     pts.filter(function(o){ return o.k === 5; }).forEach(function(o){ g.beginPath(); g.arc(o.x, o.y, 2.4, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill(); g.strokeStyle = '#111111'; g.lineWidth = 0.5; g.stroke(); });
-  }
+    }
   let anMapRaf = 0;
   const anMapLoop = function(){ cancelAnimationFrame(anMapRaf); const step = function(){ anMapDraw(); if(!anVideo.paused && !anVideo.ended) anMapRaf = requestAnimationFrame(step); }; anMapRaf = requestAnimationFrame(step); };
   ['play', 'playing'].forEach(function(ev){ anVideo.addEventListener(ev, anMapLoop); });
@@ -18210,7 +18236,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(!anVideo.currentSrc){ showToast('Open the match video first'); return; }
     if(!anRecMime()){ showToast('This browser can’t make video clips · use the computer program, Chrome or Safari'); return; }
     const now = anVideo.currentTime;
-    anCut = {start:Math.max(0, now - anClipLen), end:now, name:'', pids:[], note:'', phase:'', tags:''};
+    anCut = {start:Math.max(0, now - anClipLen), end:now, name:'', pids:[], note:'', phase:'', tags:'', map:anMapOn()};
     if(anCut.end - anCut.start < 1) anCut.end = Math.min(anVideo.duration || anCut.start + anClipLen, anCut.start + anClipLen);
     anRenderCut();
     setTimeout(function(){ const n = document.querySelector('.an-cut-name'); if(n) try{ n.focus(); }catch(e){} }, 30);   /* straight into naming it */
@@ -18231,6 +18257,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     cat.addEventListener('change', function(){ anCut.phase = cat.value; });
     const tagIn = h('input', {type:'text', class:'an-cut-tags', maxlength:'160', value:anCut.tags || '', placeholder:'Tags, with commas (optional)', 'aria-label':'Tags', oninput:function(){ anCut.tags = this.value; }});
     const catRow = h('div', {class:'an-cut-cat'}, cat, tagIn);
+    const hasMap = !!(anM && anM.analysis && anM.analysis.veoTrack);
+    const mapRow = hasMap ? (function(){ const cb = h('input', {type:'checkbox'}); cb.checked = anCut.map !== false; cb.addEventListener('change', function(){ anCut.map = cb.checked; });
+      return h('label', {class:'an-cut-map', title:'Shows everyone’s positions — the players out of the picture too'}, cb, h('span', {text:'Mini map in the clip'})); })() : '';
     const who = h('div', {class:'an-cut-who'}, h('span', {class:'lbl', text:'Players'}),
       anSquad().map(function(p){
         const on = anCut.pids.indexOf(p.id) !== -1;
@@ -18241,7 +18270,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('div', {class:'an-cut-head'}, h('strong', {text:anCut.editId ? '✎ Edit clip' : '✂ New clip'}), h('span', {class:'an-cut-len', text:(Math.round(len * 10) / 10) + (len === 1 ? ' second' : ' seconds')})),
       anLenPicker(len),
       h('div', {class:'an-cut-times'}, tm('start'), tm('end')),
-      name, note, catRow, who, anCutBoardPick(),
+      name, note, catRow, mapRow, who, anCutBoardPick(),
       h('div', {class:'an-cut-acts'},
         h('button', {type:'button', class:'btn btn-small', text:'Cancel', onclick:function(){ anCut = null; anRenderCut(); }}),
         h('button', {type:'button', class:'btn btn-small', text:'▶ Preview', onclick:function(){ anQueue = null; anVideo.currentTime = anCut.start; anClipEnd = anCut.end; const p = anVideo.play(); if(p && p.catch) p.catch(function(){}); }}),
@@ -18346,10 +18375,18 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       try{ rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond:8000000, audioBitsPerSecond:128000}); }
       catch(e){ settled = true; window.__HUFC_REC = false; document.getElementById('anVideoWrap').classList.remove('recording'); anModal.classList.remove('recording'); cancelAnimationFrame(draw); reject(e); return; }
       rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
-      let lastT = -1, stall = 0, dog = 0;
+      let lastT = -1, stall = 0, dog = 0, hid = false;
+      /* in the background the picture stops being copied but the sound doesn't (a frozen clip with sound): wait until you're back */
+      const vis = function(){
+        if(settled) return;
+        if(document.hidden){ hid = true; try{ anVideo.pause(); }catch(e){} try{ if(recOn && rec.state === 'recording') rec.pause(); }catch(e){} }
+        else if(hid){ hid = false; try{ if(rec.state === 'paused') rec.resume(); }catch(e){} const p = anVideo.play(); if(p && p.catch) p.catch(function(){}); }
+      };
+      document.addEventListener('visibilitychange', vis);
       const finish = function(ok, why){
         if(settled) return; settled = true;
         window.__HUFC_REC = false; document.getElementById('anVideoWrap').classList.remove('recording'); anModal.classList.remove('recording');
+        document.removeEventListener('visibilitychange', vis);
         anVideo.removeEventListener('timeupdate', tick); anVideo.removeEventListener('seeked', go);
         cancelAnimationFrame(draw); clearInterval(dog);
         const done = function(){ ok ? resolve(new Blob(chunks, {type:(mime || 'video/webm').split(';')[0]})) : reject(new Error(why || 'cancelled')); };
@@ -18379,6 +18416,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       anVideo.currentTime = pre;
       /* if the video doesn't move for 8 seconds, stop and say so (never sit there stuck) */
       dog = setInterval(function(){
+        if(hid){ stall = 0; return; }   /* (waiting while the app is in the background) */
         const t = anVideo.currentTime;
         if(Math.abs(t - lastT) < 0.01){ if(++stall >= 8) finish(false, 'stuck'); } else { stall = 0; lastT = t; }
       }, 1000);
@@ -18391,6 +18429,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       pids:anCut.pids.slice(), note:clean(anCut.note), at:Date.now(), virtual:true};
     if(anCut.phase && anCut.phase !== 'other') c.phase = anCut.phase;
     { const tg = vlTagList(anCut.tags || ''); if(tg.length) c.tags = tg; }
+    if(anM && anM.analysis && anM.analysis.veoTrack && anCut.map === false) c.map = false;
     anClips().push(c); anSave();
     const toBoard = anCut.board ? {key:anCut.boardKey || (anPgFind(anM.pgId) || {}).key, did:anCut.board} : null;
     anCut = null; anRenderCut();
@@ -18402,7 +18441,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* ---------- editing a clip you've made: name, note and players straight away; a new start or end re-cuts it ---------- */
   function anEditClip(c){
     if(!anCanEdit()) return;
-    anCut = {editId:c.id, start:c.start, end:c.end, name:c.name, pids:(c.pids || []).slice(), note:c.note || '', phase:c.phase || '', tags:(c.tags || []).map(vlCap).join(', ')};
+    anCut = {editId:c.id, start:c.start, end:c.end, name:c.name, pids:(c.pids || []).slice(), note:c.note || '', phase:c.phase || '', tags:(c.tags || []).map(vlCap).join(', '), map:c.map !== false};
     if(anVideo.currentSrc){ try{ anVideo.pause(); anVideo.currentTime = c.start; }catch(e){} }
     document.getElementById('anClipClose').click();
     anRenderCut();
@@ -18415,6 +18454,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     c.name = clean(anCut.name) || c.name; c.pids = anCut.pids.slice(); c.note = clean(anCut.note);
     if(anCut.phase && anCut.phase !== 'other') c.phase = anCut.phase; else delete c.phase;
     { const tg = vlTagList(anCut.tags || ''); if(tg.length) c.tags = tg; else delete c.tags; }
+    if(anM && anM.analysis && anM.analysis.veoTrack){ if(anCut.map === false) c.map = false; else delete c.map; }
     if(moved){
       /* drawings stay on the same moment of the match */
       const shift = c.start - ns, len = ne - ns;
@@ -18456,6 +18496,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('div', {class:'an-clip-acts'},
           ed ? h('button', {type:'button', class:'btn btn-small', text:'✎ Edit', title:'Change the name, players or note — or where it starts and ends', onclick:function(){ anEditClip(c); }}) : '',
           h('button', {type:'button', class:'btn btn-small', text:'Share / save', onclick:function(){ anShareClip(c); }}),
+          ed && !c.virtual ? h('button', {type:'button', class:'btn btn-small', text:'↻ Make video again', title:'If this clip’s video froze or looks wrong: it plays from the match again, and a fresh video is made when you next share it or add it to a board', onclick:function(){
+            if(c.local && window.hufcDesktop && window.hufcDesktop.deleteVideo) window.hufcDesktop.deleteVideo(c.local);
+            pgMedia.del('an-' + c.id).catch(function(){}); pgMedia.del('anb-' + c.id).catch(function(){});
+            try{ ['an-' + c.id].forEach(function(k){ if(pgUrls[k]){ URL.revokeObjectURL(pgUrls[k]); delete pgUrls[k]; } }); }catch(e){}
+            c.virtual = true; delete c.local; delete c.size; delete c.mime; delete c.bakeStamp;
+            anSave(); anRenderClips();
+            showToast('“' + c.name + '” plays from the match video again · a fresh video is made when you next share it' + ((c.boards || []).length ? ' or add it to the board again' : ' or add it to a board'));
+          }}) : '',
           h('button', {type:'button', class:'btn btn-small btn-primary', text:(function(){ const x = anM && anPgFind(anM.pgId); return x ? 'Add to “' + (sessionName(x.plan) || 'pre-game') + '”…' : 'Add to pre-game…'; })(), onclick:function(){ anToPregame(c); }})));
       box.appendChild(row);
     });
@@ -18476,7 +18524,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     pick.click();
   }
   async function anPlayClip(c){
-    const url = c.virtual ? null : await anClipUrl(c);
+    const url = c.virtual || (anVideo.currentSrc && anVideo.dataset.for === anKey) ? null : await anClipUrl(c);   /* (the match video open: from there) */
     const pl = document.getElementById('anClipPlayer'), v = document.getElementById('anClipVid');
     let src = url, off = 0, len = 0;
     if(!src){
@@ -18877,22 +18925,30 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const stream = cv.captureStream(30);
     try{ const vs = v.captureStream ? v.captureStream() : v.mozCaptureStream ? v.mozCaptureStream() : null; if(vs) vs.getAudioTracks().forEach(function(t){ stream.addTrack(t); }); }catch(e){}
     const marks = anMarks(c).filter(function(m){ return m.shapes.length; }).sort(function(a, b){ return a.t - b.t; });
+    const MT = anClipWantsMap(c, anM) ? await anTrackGet(anM) : null, mw = Math.round(W * 0.27), mx = W - mw - Math.round(W * 0.01), my = Math.round(W * 0.01);
     const total = (v.duration || (c.end - c.start)) + marks.reduce(function(n, m){ return n + m.hold; }, 0);
     const ov = document.getElementById('anRec'); ov.hidden = false;
     const bar = document.getElementById('anRecBar'), tx = document.getElementById('anRecText');
     let cancelled = false; anRec = {cancel:function(){ cancelled = true; }};
     const chunks = [], rec = new MediaRecorder(stream, {mimeType:mime, videoBitsPerSecond:3000000, audioBitsPerSecond:96000});
     rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
-    let frozen = null, elapsed = 0, lastNow = performance.now(), next = 0, raf = 0;
+    let frozen = null, elapsed = 0, lastNow = performance.now(), next = 0, raf = 0, bhid = false;
+    const bvis = function(){
+      if(document.hidden){ bhid = true; try{ v.pause(); }catch(e){} try{ if(rec.state === 'recording') rec.pause(); }catch(e){} }
+      else if(bhid){ bhid = false; lastNow = performance.now(); try{ if(rec.state === 'paused') rec.resume(); }catch(e){}
+        if(frozen){ const f = frozen; setTimeout(function(){ if(frozen === f && !bhid){ frozen = null; v.play().catch(function(){}); } }, 600); } else v.play().catch(function(){}); }
+    };
+    document.addEventListener('visibilitychange', bvis);
     const paint = function(){
       g.drawImage(v, 0, 0, W, H);
       if(frozen) frozen.shapes.forEach(function(sh){ anCanvasShape(g, sh, W, H); });
+      if(MT){ try{ g.save(); g.translate(mx, my); g.scale(mw / 210, mw / 210); anMapPaint(g, MT, c.start + v.currentTime); }catch(e){} g.restore(); }
       const now = performance.now(); elapsed += (now - lastNow) / 1000; lastNow = now;
       bar.style.width = Math.min(100, elapsed / total * 100).toFixed(1) + '%';
-      tx.textContent = 'Adding your drawings to the video… ' + Math.min(Math.round(elapsed), Math.round(total)) + ' / ' + Math.round(total) + 's';
+      tx.textContent = (marks.length ? 'Adding your drawings to the video… ' : 'Adding the mini map to the video… ') + Math.min(Math.round(elapsed), Math.round(total)) + ' / ' + Math.round(total) + 's';
       if(!frozen && next < marks.length && v.currentTime >= marks[next].t - 0.02){
         frozen = marks[next++]; v.pause();   /* (stops on this frame — sending it back to the drawing's time jumped to an earlier frame) */
-        const f = frozen; setTimeout(function(){ if(frozen === f){ frozen = null; v.play().catch(function(){}); } }, f.hold * 1000);
+        const f = frozen; setTimeout(function(){ if(frozen === f && !bhid){ frozen = null; v.play().catch(function(){}); } }, f.hold * 1000);
       }
       raf = requestAnimationFrame(paint);
     };
@@ -18906,14 +18962,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       });
       return blob;
     }finally{
-      cancelAnimationFrame(raf); popHide(ov); anRec = null;
+      cancelAnimationFrame(raf); popHide(ov); anRec = null; document.removeEventListener('visibilitychange', bvis);
       try{ v.pause(); }catch(e){} v.remove(); URL.revokeObjectURL(url);
     }
   }
   /* the clip as it should be sent: with its drawings when it has any (made once, then kept on this device) */
   async function anClipBlobDrawn(c){
     const raw = await anClipBlob(c); if(!raw) return null;
-    const stamp = anMarksStamp(c);
+    const stamp = anBakeStamp(c, anM);
     if(stamp === 'v2[]') return raw;
     try{ const kept = await pgMedia.get('anb-' + c.id); if(kept && c.bakeStamp === stamp) return kept; }catch(e){}
     let out = null;
@@ -20671,6 +20727,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.37', d:'9 Dec 2026', t:'No more frozen clips', n:['Fixed: a clip’s video could freeze while its sound kept going — it was made while the app was in the background. Making a clip now waits while the app is in the background and carries on when you’re back','A clip plays from the match video whenever that’s on this device','“↻ Make video again” on a clip in the match video remakes a video that went wrong']},
+    {v:'4.36', d:'9 Dec 2026', t:'Mini map in your clips', n:['A clip you cut from a match with Veo’s player positions shows the mini map, so you can show where everyone is — the players out of the picture too','It’s there when the clip plays on a board, in Present, in Clips and in the video you share; untick “Mini map in the clip” to leave it out of a clip']},
     {v:'4.34', d:'9 Dec 2026', t:'Fixes', n:['Fixed: removing a video clip from a pre-game board could delete the video that a board in Saved boards still plays','Fixed (iPhone, iPad and the planner in a browser): the mini map and scoreboard switches on a match video went back on each time the app opened, and the clip pictures in Clips were made again every time — they now stay']},
     {v:'4.35', d:'9 Dec 2026', t:'Clips onto a board straight away', n:['A match clip goes onto an analysis or pre-game board straight away and plays from the match video — no more waiting while it’s copied','When the clip already has its own video on this device, that copy (with any drawings) is made in the background and quietly takes its place']},
     {v:'4.33', d:'9 Dec 2026', t:'Mini map pitch markings', n:['The mini map over the match video has the D at each box, the corner arcs, and the penalty and centre spots']},
@@ -22236,7 +22294,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       vlMcSrc({key:c.mkey, m:m, c:mc || {id:c.cid, start:c.from, end:c.to, virtual:true}}).then(function(r){
         box.innerHTML = '';
         if(!r){ box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip plays from its match video, which isn’t on this device · open the planner where the match video is'})); return; }
-        box.appendChild(pgVideo(r.url, clean(c.title), r.seg));
+        box.appendChild(pgVideo(r.url, clean(c.title), r.seg, r.map));
         const v = box.querySelector('video'); if(v && !big) v.play().catch(function(){});
       }).catch(function(){ box.innerHTML = ''; box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip can’t play here.'})); });
       return;
@@ -22301,7 +22359,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     mute:'<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
     full:'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'
   };
-  function pgVideo(src, title, seg){
+  function pgVideo(src, title, seg, map){
     const v = h('video', {src:src, playsinline:true, preload:seg ? 'auto' : 'metadata'});
     /* (seg: just from..to of a longer video — a match clip played from its match video) */
     const S0 = seg ? seg.from : 0;
@@ -22320,6 +22378,22 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const full = h('button', {type:'button', class:'pg-vid-btn', 'aria-label':'Full screen', title:'Full screen', html:PG_VID_ICON.full});
     const bar = h('div', {class:'pg-vid-bar'}, play, seek, time, snd, full);
     const wrap = h('div', {class:'pg-vid paused'}, v, bar);
+    if(map && map.T){   /* v4.36: the clip's mini map, top right, following the video */
+      const mc = h('canvas', {class:'an-minimap pg-minimap', 'aria-hidden':'true'}); wrap.appendChild(mc);
+      let mraf = 0;
+      const mdraw = function(){
+        const r = wrap.getBoundingClientRect(); if(!r.width) return;
+        const dpr = window.devicePixelRatio || 1, W = Math.round(Math.max(110, Math.min(320, r.width * 0.27))), H = Math.round(W * 136 / 210);
+        if(mc.style.width !== W + 'px'){ mc.style.width = W + 'px'; mc.style.height = H + 'px'; }
+        const cw = Math.round(W * dpr), ch = Math.round(H * dpr); if(mc.width !== cw || mc.height !== ch){ mc.width = cw; mc.height = ch; }
+        const g = mc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(cw / 210, 0, 0, cw / 210, 0, 0);
+        try{ anMapPaint(g, map.T, v.currentTime + (map.off || 0)); }catch(e){}
+      };
+      const mloop = function(){ cancelAnimationFrame(mraf); const st = function(){ mdraw(); if(!v.paused && !v.ended && wrap.isConnected) mraf = requestAnimationFrame(st); }; mraf = requestAnimationFrame(st); };
+      ['play', 'playing'].forEach(function(ev){ v.addEventListener(ev, mloop); });
+      ['loadeddata', 'seeked', 'timeupdate', 'pause'].forEach(function(ev){ v.addEventListener(ev, mdraw); });
+      setTimeout(mdraw, 50);
+    }
     let dragging = false, idle = 0;
     const show = function(){ const f = D() ? Math.max(0, Math.min(1, C() / D())) : 0;
       fill.style.width = (f * 100) + '%'; knob.style.left = (f * 100) + '%'; seek.setAttribute('aria-valuenow', Math.round(f * 100));
