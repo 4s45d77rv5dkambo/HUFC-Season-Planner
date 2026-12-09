@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209145351">
+<meta name="hufc-build" content="20261209145553">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3456,6 +3456,7 @@ body:not(.doc-analysis) #anaStats{display:none !important;}
 .ana-tabs{display:flex; gap:2px; padding:8px 16px 0; border-bottom:1px solid #26282a; overflow-x:auto;}
 .ana-tabs button{border:0; background:none; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px; letter-spacing:.06em; text-transform:uppercase; color:#8d9094; padding:9px 12px; border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap;}
 .ana-tabs button.on{color:var(--yellow); border-bottom-color:var(--yellow);}
+@media (max-width:480px){ .ana-tabs{padding:6px 8px 0;} .ana-tabs button{padding:9px 7px; font-size:14px; letter-spacing:.03em;} }   /* (all four tabs fit on a phone) */
 .ana-tabs button:hover{color:#fff;}
 .ana-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr));}
 .ana-gcat{padding:14px 22px 16px; border-right:1px solid #1d1f21; border-bottom:1px solid #1d1f21;}
@@ -5628,7 +5629,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   var real = null; try{ real = window.localStorage; }catch(e){}
   var started = false;
   function start(){
-    if(started) return; started = true;
+    if(started) return;
+    /* (wait until the whole page has arrived: the planner's code is one long piece, and starting it while it was still
+       coming in — a slow connection, or a busy phone — stopped the app opening at all) */
+    if(document.readyState === 'loading'){ if(!start.wait){ start.wait = true; document.addEventListener('DOMContentLoaded', start); } return; }
+    started = true;
     var list = [].slice.call(document.querySelectorAll('script[type="text/hufc-later"]'));
     list.forEach(function(old){ var s = document.createElement('script'); s.text = old.text; old.parentNode.replaceChild(s, old); });
   }
@@ -10075,7 +10080,32 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(n) writeLibrary(lib);
     return n;
   }
-  setTimeout(function(){ try{ if(libMergeTeams()){ try{ renderHome(); }catch(e){} } }catch(e){ console.warn(e); } }, 3200);
+  /* (v4.38) the tidy-ups after opening — joining copies of the same practice or session, and making sure your sessions' practices are
+     in Saved practices — are skipped when nothing has changed since they last ran: with a lot of saved work they kept the phone busy
+     for about a second every time the app opened */
+  function tidySig(){
+    let h = 2166136261, n = 0;
+    /* (a quick fingerprint: each one's length, its start and end — where a plan's save time is — and every 61st letter) */
+    const mix = function(c){ h = Math.imul(h ^ c, 16777619); };
+    const add = function(s){
+      s = s == null ? '' : String(s); const L = s.length; mix(L & 0xffff); mix(L >>> 16);
+      if(L <= 1024){ for(let i = 0; i < L; i++) mix(s.charCodeAt(i)); }
+      else { for(let i = 0; i < 512; i++) mix(s.charCodeAt(i)); for(let i = L - 512; i < L; i++) mix(s.charCodeAt(i)); for(let i = 512; i < L - 512; i += 61) mix(s.charCodeAt(i)); }
+      mix(31);
+    };
+    const ks = []; for(let i = 0; i < hufcStore.length; i++){ const k = hufcStore.key(i); if(k && k.indexOf(LS_PREFIX) === 0) ks.push(k); }
+    ks.sort().forEach(function(k){ add(k); add(hufcStore.getItem(k)); n++; });
+    add(hufcStore.getItem(LIB_KEY)); add(hufcStore.getItem('hufc-merge-skip'));
+    try{ add(meIds().join(',') + '|' + myGroups().join(',') + '|' + (amAdmin() ? 1 : 0)); }catch(e){ add('?'); }
+    return 'v1:' + n + ':' + (h >>> 0).toString(36);
+  }
+  let tidySkip = null;   /* (decided once, when the first of them is due) */
+  function tidyNeeded(){
+    if(tidySkip === null){ let last = null; try{ last = localStorage.getItem('hufcTidySig'); }catch(e){} try{ tidySkip = !!last && last === tidySig(); }catch(e){ tidySkip = false; } }
+    return !tidySkip;
+  }
+  function tidyMark(){ try{ localStorage.setItem('hufcTidySig', tidySig()); }catch(e){} }
+  setTimeout(function(){ if(!tidyNeeded()) return; try{ if(libMergeTeams()){ try{ renderHome(); }catch(e){} } }catch(e){ console.warn(e); } }, 3200);
   /* p412u: the same session of yours saved once per team (U18, U20 and U23 copies — the same name, date and practices):
      kept once, the newest, with all those teams in its Squad / Group box */
   /* p412v: everything in a session except which team it's for (its ids, save times and Squad / Group box) */
@@ -10179,7 +10209,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     clearTimeout(planMergeSoon.t);
     planMergeSoon.t = setTimeout(function(){ if(planMergeTeams.off) return; try{ if(planMergeTeams()){ try{ renderHome(); }catch(e){} } }catch(e){ console.warn(e); } }, ms);
   }
-  setTimeout(function(){ planMergeSoon(0); }, 3600);
+  setTimeout(function(){ if(tidyNeeded()) planMergeSoon(0); }, 3600);
   window.addEventListener('hufc-cloud-changed', function(){ planMergeSoon(11000); });
   window.addEventListener('hufc-club-changed', function(){ planMergeSoon(11500); });
   window.addEventListener('hufc-cloud-changed', function(){ clearTimeout(libMergeTeams.t); libMergeTeams.t = setTimeout(function(){ try{ libMergeTeams(); }catch(e){} }, 9500); });
@@ -10271,7 +10301,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* (done when the phone is idle after opening, so it doesn't hold up the first taps) */
   setTimeout(function(){
-    const go = function(){ if(libBackfillMine()){ try{ if(document.documentElement.classList.contains('view-home')) renderHomeSoft(); }catch(e){} } };
+    if(!tidyNeeded()) return;
+    const go = function(){ if(libBackfillMine()){ try{ if(document.documentElement.classList.contains('view-home')) renderHomeSoft(); }catch(e){} } setTimeout(tidyMark, 2000); };
     if(window.requestIdleCallback) requestIdleCallback(go, {timeout:4000}); else go();
   }, 3500);
   function updateLibrary(plan){
@@ -20781,6 +20812,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.40', d:'9 Dec 2026', t:'Fixes', n:['Fixed (iPhone, iPad and the planner in a browser): on a slow connection or a busy phone the app could stop at a blank page while it was opening — it now waits until it has fully arrived','The Analysis tabs (Stats, Shot map, Pass map, Possession map) all fit on a phone','Quicker after opening when you have a lot of saved work: the tidy-ups (joining copies of the same practice or session) only run when something has changed']},
     {v:'4.39', d:'9 Dec 2026', t:'In the order of the games', n:['Lineups, pre-games, analyses and match videos are listed by the game’s date, newest game first — not by when they were last changed']},
     {v:'4.38', d:'9 Dec 2026', t:'AM and DM', n:['Positions: every player listed CAM is now AM, and CDM is now DM — in the squads, Squads and lineups','Lineups label those spots DM and AM too']},
     {v:'4.37', d:'9 Dec 2026', t:'No more frozen clips', n:['Fixed: a clip taken off a board still showed “✓ On the board”, so it couldn’t go back on','“Add to a pre-game” from Clips is instant too','Fixed: a clip’s video could freeze while its sound kept going — it was made while the app was in the background. Making a clip now waits while the app is in the background and carries on when you’re back','A clip plays from the match video whenever that’s on this device','“↻ Make video again” on a clip in the match video remakes a video that went wrong']},
