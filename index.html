@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209145553">
+<meta name="hufc-build" content="20261209185811">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17445,7 +17445,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(anMapCv.width !== cw || anMapCv.height !== ch){ anMapCv.width = cw; anMapCv.height = ch; }
     const g = anMapCv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
     const k = cw / 210; g.setTransform(k, 0, 0, k, 0, 0);
-    anMapPaint(g, anTrack, anVideo.currentTime);
+    const cpv = document.getElementById('anClipVid'), cpOpen = anDC && !document.getElementById('anClipPlayer').hidden;
+    if(cpOpen && anDC.map === false){ anMapPaint(g, null, 0); return; }   /* (switched off for this clip) */
+    anMapPaint(g, anTrack, cpOpen ? (anCpLen ? cpv.currentTime : (+anDC.start || 0) + cpv.currentTime) : anVideo.currentTime);
   }
   /* v4.36: the mini map (pitch and everyone's positions at match time t, from track T) on a canvas set to 210 × 136 units */
   function anMapPaint(g, T, t){
@@ -17492,6 +17494,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   let anMapRaf = 0;
   const anMapLoop = function(){ cancelAnimationFrame(anMapRaf); const step = function(){ anMapDraw(); if(!anVideo.paused && !anVideo.ended) anMapRaf = requestAnimationFrame(step); }; anMapRaf = requestAnimationFrame(step); };
   ['play', 'playing'].forEach(function(ev){ anVideo.addEventListener(ev, anMapLoop); });
+  { const cpv = document.getElementById('anClipVid');
+    const cpLoop = function(){ cancelAnimationFrame(anMapRaf); const step = function(){ anMapDraw(); if(!cpv.paused && !cpv.ended) anMapRaf = requestAnimationFrame(step); }; anMapRaf = requestAnimationFrame(step); };
+    ['play', 'playing'].forEach(function(ev){ cpv.addEventListener(ev, cpLoop); });
+    ['timeupdate', 'seeked', 'pause'].forEach(function(ev){ cpv.addEventListener(ev, function(){ try{ anMapDraw(); }catch(e){} }); }); }
   ['timeupdate', 'seeked', 'loadedmetadata', 'emptied'].forEach(function(ev){ anVideo.addEventListener(ev, function(){ try{ anMapRender(); }catch(e){} }); });
   window.addEventListener('resize', function(){ try{ anMapDraw(); }catch(e){} });
   document.getElementById('anMapBtn').addEventListener('click', function(){
@@ -18312,7 +18318,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(!anVideo.currentSrc){ showToast('Open the match video first'); return; }
     if(!anRecMime()){ showToast('This browser can’t make video clips · use the computer program, Chrome or Safari'); return; }
     const now = anVideo.currentTime;
-    anCut = {start:Math.max(0, now - anClipLen), end:now, name:'', pids:[], note:'', phase:'', tags:'', map:anMapOn()};
+    anCut = {start:Math.max(0, now - anClipLen), end:now, name:'', pids:[], note:'', phase:'', tags:'', map:true};   /* (the mini map is on every clip unless you untick it) */
     if(anCut.end - anCut.start < 1) anCut.end = Math.min(anVideo.duration || anCut.start + anClipLen, anCut.start + anClipLen);
     anRenderCut();
     setTimeout(function(){ const n = document.querySelector('.an-cut-name'); if(n) try{ n.focus(); }catch(e){} }, 30);   /* straight into naming it */
@@ -20813,6 +20819,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
     {v:'4.40', d:'9 Dec 2026', t:'Fixes', n:['Fixed (iPhone, iPad and the planner in a browser): on a slow connection or a busy phone the app could stop at a blank page while it was opening — it now waits until it has fully arrived','The Analysis tabs (Stats, Shot map, Pass map, Possession map) all fit on a phone','Quicker after opening when you have a lot of saved work: the tidy-ups (joining copies of the same practice or session) only run when something has changed']},
+    {v:'4.41', d:'9 Dec 2026', t:'Mini map on every clip', n:['The mini map is on every clip from a match with Veo’s player positions — including the clips already on your boards (the ones on Google Drive), which get it on top as they play','In the match video, the mini map follows the clip you’re playing (it showed an empty pitch)']},
     {v:'4.39', d:'9 Dec 2026', t:'In the order of the games', n:['Lineups, pre-games, analyses and match videos are listed by the game’s date, newest game first — not by when they were last changed']},
     {v:'4.38', d:'9 Dec 2026', t:'AM and DM', n:['Positions: every player listed CAM is now AM, and CDM is now DM — in the squads, Squads and lineups','Lineups label those spots DM and AM too']},
     {v:'4.37', d:'9 Dec 2026', t:'No more frozen clips', n:['Fixed: a clip taken off a board still showed “✓ On the board”, so it couldn’t go back on','“Add to a pre-game” from Clips is instant too','Fixed: a clip’s video could freeze while its sound kept going — it was made while the app was in the background. Making a clip now waits while the app is in the background and carries on when you’re back','A clip plays from the match video whenever that’s on this device','“↻ Make video again” on a clip in the match video remakes a video that went wrong']},
@@ -22372,6 +22379,50 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* put the player for a clip into box (a link plays in place when it can; otherwise say how to get it playing here) */
   /* the online planner (in claude.ai) rather than the computer app's own file */
   function pgOnline(){ return !!(window.claude && typeof window.claude.use === 'function'); }
+  function pgFileMap(c, wrap){
+    if(!c || c.mapIn || !c.mkey || !c.mcid || !wrap) return;
+    let m = null; try{ m = JSON.parse(hufcStore.getItem(c.mkey)); }catch(e){}
+    const mc = m && ((m.analysis || {}).clips || []).find(function(z){ return z.id === c.mcid; });
+    if(!mc || !anClipWantsMap(mc, m)) return;
+    anTrackGet(m).then(function(T){
+      const v = wrap.querySelector && wrap.querySelector('video');
+      if(T && v && wrap.isConnected && !wrap.querySelector('.pg-minimap')) pgMapOverlay(wrap, v, {T:T, off:+mc.start || 0});
+    });
+  }
+  /* (old board copies of match clips: which match clip each came from, so they get the mini map — matched by the board the clip went onto and its name) */
+  function pgLinkMcCopies(){
+    let n = 0;
+    try{
+      mvList().forEach(function(x){
+        ((x.m.analysis || {}).clips || []).forEach(function(mc){
+          const nm = clean(mc.name).toLowerCase(); if(!nm) return;
+          (mc.boards || []).forEach(function(bd){
+            const key = LS_PREFIX + bd.pg; if(key === storageKey) return;
+            let s = null; try{ s = JSON.parse(hufcStore.getItem(key)); }catch(e){}
+            const d = s && (s.drills || []).find(function(z){ return z && z.id === bd.did; }); if(!d || !Array.isArray(d.clips)) return;
+            let ch = false;
+            d.clips.forEach(function(z){ if(z && z.kind === 'file' && !z.mcid && clean(z.title).toLowerCase().indexOf(nm) === 0){ z.mkey = x.key; z.mcid = mc.id; ch = true; } });
+            if(ch){ s.savedAt = Math.max(Date.now(), (+s.savedAt || 0) + 1); try{ hufcStore.setItem(key, JSON.stringify(s)); n++; }catch(e){} }
+          });
+        });
+      });
+    }catch(e){ console.warn('clip links', e); }
+    if(n) clubSyncSoon();
+    return n;
+  }
+  setTimeout(function(){ try{ pgLinkMcCopies(); }catch(e){} }, 4200);
+  /* (once: clips cut while the mini map switch was off had it left out — it's on for every clip) */
+  setTimeout(function(){
+    try{
+      if(hufcStore.getItem('hufc-mig-map-on')) return;
+      mvList().forEach(function(x){
+        const cs = (x.m.analysis || {}).clips || []; let ch = false;
+        cs.forEach(function(c){ if(c && c.map === false){ delete c.map; ch = true; } });
+        if(ch){ x.m.savedAt = Math.max(Date.now(), (+x.m.savedAt || 0) + 1); try{ hufcStore.setItem(x.key, JSON.stringify(x.m)); }catch(e){} }
+      });
+      hufcStore.setItem('hufc-mig-map-on', '1'); clubSyncSoon();
+    }catch(e){ console.warn(e); }
+  }, 3900);
   function pgMountClip(c, box, big){
     box.innerHTML = '';
     if(c.kind === 'mc'){
@@ -22416,7 +22467,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       /* not on this device: its copy on Google Drive (put there by the device that added it) */
       if(!url && c.drive && c.drive.url){ const e = pgEmbed(c.drive.url); if(e && e.kind === 'frame'){ box.appendChild(h('div', {class:'pg-frame'}, h('iframe', {src:e.src, title:clean(c.title) || 'Video clip', allow:'autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen:'', referrerpolicy:'strict-origin-when-cross-origin', loading:'lazy'}))); return; } }
       if(!url){ box.appendChild(pgClipHere(c, box, big)); return; }
-      box.appendChild(pgVideo(url, clean(c.title)));
+      const pv = pgVideo(url, clean(c.title)); box.appendChild(pv); pgFileMap(c, pv);
     });
   }
   /* a clip whose video is on another device: pick the same video from this device (e.g. saved to the phone from WhatsApp, email or OneDrive)
@@ -22447,6 +22498,23 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     mute:'<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
     full:'<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>'
   };
+  /* v4.36 / 4.40: a clip's mini map, top right of its player, following the video (match time = video time + map.off) */
+  function pgMapOverlay(wrap, v, map){
+    const mc = h('canvas', {class:'an-minimap pg-minimap', 'aria-hidden':'true'}); wrap.appendChild(mc);
+      let mraf = 0;
+      const mdraw = function(){
+        const r = wrap.getBoundingClientRect(); if(!r.width) return;
+        const dpr = window.devicePixelRatio || 1, W = Math.round(Math.max(110, Math.min(320, r.width * 0.27))), H = Math.round(W * 136 / 210);
+        if(mc.style.width !== W + 'px'){ mc.style.width = W + 'px'; mc.style.height = H + 'px'; }
+        const cw = Math.round(W * dpr), ch = Math.round(H * dpr); if(mc.width !== cw || mc.height !== ch){ mc.width = cw; mc.height = ch; }
+        const g = mc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(cw / 210, 0, 0, cw / 210, 0, 0);
+        try{ anMapPaint(g, map.T, v.currentTime + (map.off || 0)); }catch(e){}
+      };
+      const mloop = function(){ cancelAnimationFrame(mraf); const st = function(){ mdraw(); if(!v.paused && !v.ended && wrap.isConnected) mraf = requestAnimationFrame(st); }; mraf = requestAnimationFrame(st); };
+      ['play', 'playing'].forEach(function(ev){ v.addEventListener(ev, mloop); });
+      ['loadeddata', 'seeked', 'timeupdate', 'pause'].forEach(function(ev){ v.addEventListener(ev, mdraw); });
+      setTimeout(mdraw, 50);
+  }
   function pgVideo(src, title, seg, map){
     const v = h('video', {src:src, playsinline:true, preload:seg ? 'auto' : 'metadata'});
     /* (seg: just from..to of a longer video — a match clip played from its match video) */
@@ -22466,22 +22534,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const full = h('button', {type:'button', class:'pg-vid-btn', 'aria-label':'Full screen', title:'Full screen', html:PG_VID_ICON.full});
     const bar = h('div', {class:'pg-vid-bar'}, play, seek, time, snd, full);
     const wrap = h('div', {class:'pg-vid paused'}, v, bar);
-    if(map && map.T){   /* v4.36: the clip's mini map, top right, following the video */
-      const mc = h('canvas', {class:'an-minimap pg-minimap', 'aria-hidden':'true'}); wrap.appendChild(mc);
-      let mraf = 0;
-      const mdraw = function(){
-        const r = wrap.getBoundingClientRect(); if(!r.width) return;
-        const dpr = window.devicePixelRatio || 1, W = Math.round(Math.max(110, Math.min(320, r.width * 0.27))), H = Math.round(W * 136 / 210);
-        if(mc.style.width !== W + 'px'){ mc.style.width = W + 'px'; mc.style.height = H + 'px'; }
-        const cw = Math.round(W * dpr), ch = Math.round(H * dpr); if(mc.width !== cw || mc.height !== ch){ mc.width = cw; mc.height = ch; }
-        const g = mc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch); g.setTransform(cw / 210, 0, 0, cw / 210, 0, 0);
-        try{ anMapPaint(g, map.T, v.currentTime + (map.off || 0)); }catch(e){}
-      };
-      const mloop = function(){ cancelAnimationFrame(mraf); const st = function(){ mdraw(); if(!v.paused && !v.ended && wrap.isConnected) mraf = requestAnimationFrame(st); }; mraf = requestAnimationFrame(st); };
-      ['play', 'playing'].forEach(function(ev){ v.addEventListener(ev, mloop); });
-      ['loadeddata', 'seeked', 'timeupdate', 'pause'].forEach(function(ev){ v.addEventListener(ev, mdraw); });
-      setTimeout(mdraw, 50);
-    }
+    if(map && map.T) pgMapOverlay(wrap, v, map);
     let dragging = false, idle = 0;
     const show = function(){ const f = D() ? Math.max(0, Math.min(1, C() / D())) : 0;
       fill.style.width = (f * 100) + '%'; knob.style.left = (f * 100) + '%'; seek.setAttribute('aria-valuenow', Math.round(f * 100));
@@ -22794,6 +22847,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(!has) return;
       const r = await anClipForBoard(ref.mkey, ref.cid); if(!r) return;
       const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:ref.title, mkey:ref.mkey, mcid:ref.cid};
+      try{ const mm = JSON.parse(hufcStore.getItem(ref.mkey)); const cc = ((mm.analysis || {}).clips || []).find(function(z){ return z.id === ref.cid; }); if(anClipWantsMap(cc, mm)) clip.mapIn = true; }catch(e){}
       try{
         if(window.hufcDesktop && window.hufcDesktop.saveVideo){
           const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
@@ -22823,6 +22877,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const r = await anClipForBoard(mkey, cid);
     if(!r){ setStatus(document.getElementById('anModal').hidden ? 'Couldn’t make that clip’s video · open its match video, then add the clip again' : 'Open the match video, then add the clip again', 'warn'); return false; }
     const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:r.title, mkey:mkey, mcid:cid};
+    try{ const mm = JSON.parse(hufcStore.getItem(mkey)); const cc = ((mm.analysis || {}).clips || []).find(function(z){ return z.id === cid; }); if(anClipWantsMap(cc, mm)) clip.mapIn = true; }catch(e){}
     if(isAna()) try{ const mm = JSON.parse(hufcStore.getItem(mkey)); const mc = mm && ((mm.analysis || {}).clips || []).find(function(z){ return z.id === cid; }); if(mc && clean(mc.note)) clip.note = clean(mc.note); }catch(e){}
     try{
       if(window.hufcDesktop && window.hufcDesktop.saveVideo){
