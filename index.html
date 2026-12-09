@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209115251">
+<meta name="hufc-build" content="20261209115556">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17348,6 +17348,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     line(function(){ g.arc(105, 68, 17, 0, Math.PI * 2); });
     line(function(){ g.rect(P, 38, 31, 60); g.rect(210 - P - 31, 38, 31, 60); });
     line(function(){ g.rect(P, 54, 11, 28); g.rect(210 - P - 11, 54, 11, 28); });
+    /* the D (9.15 m from the penalty spot, outside the box), the corner arcs, and the penalty and centre spots */
+    { const sx = P + 21.2, a = Math.acos((P + 31 - sx) / 17);
+      line(function(){ g.arc(sx, 68, 17, -a, a); });
+      line(function(){ g.arc(210 - sx, 68, 17, Math.PI - a, Math.PI + a); });
+      const cr = 2.6;
+      line(function(){ g.arc(P, P, cr, 0, Math.PI / 2); });
+      line(function(){ g.arc(210 - P, P, cr, Math.PI / 2, Math.PI); });
+      line(function(){ g.arc(P, 136 - P, cr, -Math.PI / 2, 0); });
+      line(function(){ g.arc(210 - P, 136 - P, cr, Math.PI, Math.PI * 1.5); });
+      g.fillStyle = 'rgba(255,255,255,0.85)';
+      [sx, 105, 210 - sx].forEach(function(x){ g.beginPath(); g.arc(x, 68, 1.1, 0, Math.PI * 2); g.fill(); }); }
     /* where everyone is at the video's moment (between two of Veo's moments, in between) */
     const T = anTrack, f = (anVideo.currentTime - T.t0) / T.dt; if(!(f >= 0 && f <= T.n - 1)) return;
     let i = Math.floor(f), w = f - i, A = anMapFrame(i), B = w > 0.001 ? anMapFrame(i + 1) : [];
@@ -20650,6 +20661,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.33', d:'9 Dec 2026', t:'Mini map pitch markings', n:['The mini map over the match video has the D at each box, the corner arcs, and the penalty and centre spots']},
     {v:'4.32', d:'9 Dec 2026', t:'Analysis for all your teams, with collaborators', n:['An analysis is under all your teams (U18–23) — no Folder picker','Collaborators on an analysis: tick other coaches and they can change it too, like a session']},
     {v:'4.31', d:'9 Dec 2026', t:'Practices at the same time', n:['Run-sheet: “+ Same time” on a practice runs it at the same time as the one above — they start together, the longer one decides when the next practice starts','The finish time and the session’s length are the real time on the clock (with the practices’ minutes added up underneath), on the run-sheet, at the top and on the Home cards']},
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
