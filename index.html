@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261210103008">
+<meta name="hufc-build" content="20261210104238">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16459,7 +16459,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     [['anUsBox', 'anUs', 'us', 'Heidelberg United FC', 'Our team'], ['anThemBox', 'anThem', 'them', (anL() && clean(anL().meta.opponent)) || 'Opponent — e.g. Northcote City', 'The team we’re playing']].forEach(function(x){
       const box = document.getElementById(x[0]); if(!box) return;
       box.innerHTML = '';
-      const c = luCombo({value:clean(anM[x[2]]), ph:x[3], label:x[4], options:['Heidelberg United FC'].concat(LU_OPPONENTS), onChange:function(v){
+      const c = luCombo({value:clean(anM[x[2]]) || (x[2] === 'us' ? AN_US_DEFAULT : (anL() && clean(anL().meta.opponent)) || ''), ph:x[2] === 'us' ? x[3] : 'Opponent — e.g. Northcote City', label:x[4], options:['Heidelberg United FC'].concat(LU_OPPONENTS), onChange:function(v){
         if(!anCanEdit()) return;
         anM[x[2]] = v; anSave();
         const name = document.getElementById('anName');
@@ -20818,6 +20818,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.44', d:'10 Dec 2026', t:'Team names', n:['The team names at the top of a match video show as real names, ready to change — not grey hints']},
     {v:'4.43', d:'10 Dec 2026', t:'Fix', n:['The other things the planner does by itself (video library pictures, shot ends from Veo, board clips’ own copies, Google Drive links) can’t put an old copy back over newer work from another device either']},
     {v:'4.42', d:'10 Dec 2026', t:'Fix', n:['Fixed: changing positions to AM and DM could put back an old copy of a squad from another device or browser — players added since went missing and old notes (like a holiday) came back. Those changes now never count as newer than your latest work']},
     {v:'4.40', d:'9 Dec 2026', t:'Fixes', n:['Fixed (iPhone, iPad and the planner in a browser): on a slow connection or a busy phone the app could stop at a blank page while it was opening — it now waits until it has fully arrived','The Analysis tabs (Stats, Shot map, Pass map, Possession map) all fit on a phone','Quicker after opening when you have a lot of saved work: the tidy-ups (joining copies of the same practice or session) only run when something has changed']},
