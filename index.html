@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261210100841">
+<meta name="hufc-build" content="20261210103008">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -12001,7 +12001,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             if(vlCanManage(o)){
               try{
                 const cur = JSON.parse(hufcStore.getItem(vlKey(o.id)) || 'null');
-                if(cur && !cur.deleted && !cur.thumb){ cur.thumb = r.thumb; if(!cur.dur && r.dur) cur.dur = r.dur; cur.savedAt = Date.now(); tgWrite(vlKey(o.id), cur); }
+                if(cur && !cur.deleted && !cur.thumb){ cur.thumb = r.thumb; if(!cur.dur && r.dur) cur.dur = r.dur; cur.savedAt = (+cur.savedAt || 0) + 1; tgWrite(vlKey(o.id), cur); }
               }catch(e){}
             }
           } else if(r.blocked && !box.querySelector('img, video')){
@@ -17834,7 +17834,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(typeof s !== 'string' || !s) return;
       let ends = null, gp = []; try{ ends = anShotEnds(E, s); gp = anGoalSpots(E, s); }catch(e){ return; }
       if(a.veoEv !== E) return;
-      E.end = ends; E.gp = gp; E.endV = 3; E.endAt = Date.now(); m.savedAt = Date.now();
+      E.end = ends; E.gp = gp; E.endV = 3; E.endAt = Date.now(); m.savedAt = (+m.savedAt || 0) + 1;
       if(anM === m){ anSave(); if(anTab === 'stats') anRenderStats(); }
       else if(anM && anM.id === m.id && anM.analysis && anM.analysis.veoEv && JSON.stringify(anM.analysis.veoEv.sh) === JSON.stringify(E.sh)){
         anM.analysis.veoEv.end = ends; anM.analysis.veoEv.gp = gp; anM.analysis.veoEv.endV = 3; anM.analysis.veoEv.endAt = E.endAt; anSave(); if(anTab === 'stats') anRenderStats();   /* (the same match, opened again) */
@@ -20818,6 +20818,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.43', d:'10 Dec 2026', t:'Fix', n:['The other things the planner does by itself (video library pictures, shot ends from Veo, board clips’ own copies, Google Drive links) can’t put an old copy back over newer work from another device either']},
     {v:'4.42', d:'10 Dec 2026', t:'Fix', n:['Fixed: changing positions to AM and DM could put back an old copy of a squad from another device or browser — players added since went missing and old notes (like a holiday) came back. Those changes now never count as newer than your latest work']},
     {v:'4.40', d:'9 Dec 2026', t:'Fixes', n:['Fixed (iPhone, iPad and the planner in a browser): on a slow connection or a busy phone the app could stop at a blank page while it was opening — it now waits until it has fully arrived','The Analysis tabs (Stats, Shot map, Pass map, Possession map) all fit on a phone','Quicker after opening when you have a lot of saved work: the tidy-ups (joining copies of the same practice or session) only run when something has changed']},
     {v:'4.41', d:'9 Dec 2026', t:'Mini map on every clip', n:['The mini map is on every clip from a match with Veo’s player positions — including the clips already on your boards (the ones on Google Drive), which get it on top as they play','In the match video, the mini map follows the clip you’re playing (it showed an empty pitch)']},
@@ -22871,7 +22872,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       syncBoards(); if(put(state)){ rerender(); saveLocal(); driveSoon(); }
       return;
     }
-    try{ const s = JSON.parse(hufcStore.getItem(pkey)); if(s && put(s)){ s.savedAt = Math.max(Date.now(), (+s.savedAt || 0) + 1); hufcStore.setItem(pkey, JSON.stringify(s)); clubSyncSoon(); } }catch(e){}
+    try{ const s = JSON.parse(hufcStore.getItem(pkey)); if(s && put(s)){ s.savedAt = (+s.savedAt || 0) + 1; hufcStore.setItem(pkey, JSON.stringify(s)); clubSyncSoon(); } }catch(e){}
   }
   async function pgBoardAddMcSlow(d, mkey, cid, quiet){
     setStatus('Adding the clip…', 'saving');
@@ -23844,7 +23845,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* write the Drive link onto the clip in its plan (the open plan, or the saved copy), so it syncs to every device */
   function driveMark(key, cid, drive){
     if(String(key).indexOf('hufc-tgroups:clip-') === 0){
-      try{ const o = JSON.parse(hufcStore.getItem(key) || 'null'); if(o && o.v && o.v.id === cid){ o.v.drive = drive; o.savedAt = Date.now(); hufcStore.setItem(key, JSON.stringify(o)); clubSyncSoon(); } }catch(e){}
+      try{ const o = JSON.parse(hufcStore.getItem(key) || 'null'); if(o && o.v && o.v.id === cid){ o.v.drive = drive; o.savedAt = (+o.savedAt || 0) + 1; hufcStore.setItem(key, JSON.stringify(o)); clubSyncSoon(); } }catch(e){}
       try{ if(document.documentElement.classList.contains('view-home')) renderHome(); }catch(e){}
       return;
     }
@@ -23857,7 +23858,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       let hit = false;
       (s.drills || []).forEach(function(d){ (d.clips || []).forEach(function(c){ if(c.id === cid){ c.drive = drive; hit = true; } }); });
       if(!hit) return;
-      s.savedAt = Date.now(); hufcStore.setItem(key, JSON.stringify(s)); clubSyncSoon();
+      s.savedAt = (+s.savedAt || 0) + 1; hufcStore.setItem(key, JSON.stringify(s)); clubSyncSoon();
     }catch(e){}
   }
   /* this device's copy of a clip's video: the program's Videos folder file, or the copy kept in the app */
@@ -23950,7 +23951,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function driveMarkMatch(key, drive){
     if(anM && anKey === key){ anM.drive = drive; anSave(); return; }
-    try{ const m = JSON.parse(hufcStore.getItem(key)); if(!m) return; m.drive = drive; m.savedAt = Date.now(); hufcStore.setItem(key, JSON.stringify(m)); clubSyncSoon(); }catch(e){}
+    try{ const m = JSON.parse(hufcStore.getItem(key)); if(!m) return; m.drive = drive; m.savedAt = (+m.savedAt || 0) + 1; hufcStore.setItem(key, JSON.stringify(m)); clubSyncSoon(); }catch(e){}
   }
   async function driveMatchSweep(){
     if(driveMatchBusy || Date.now() < driveMatchFailUntil) return;
