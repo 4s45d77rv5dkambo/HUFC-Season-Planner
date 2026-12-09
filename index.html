@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209115556">
+<meta name="hufc-build" content="20261209124500">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -5631,7 +5631,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* the planner's own keys live in the database; anything else (the sign-in system's notes, the copy/paste clipboard that
      other open windows listen for) stays in the browser's storage */
-  function mine(k){ k = String(k); return k.indexOf('hufc-') === 0 && k !== 'hufc-pitch-clip' && k !== 'hufc-welcome-skip'; }
+  /* (small things for this device only — the mini map and scoreboard switches, the clip pictures — stay in the browser's storage:
+     moved across they were lost the next time the app opened, and the pictures piled up in your plans and backups) */
+  function mine(k){ k = String(k); return k.indexOf('hufc-') === 0 && k !== 'hufc-pitch-clip' && k !== 'hufc-welcome-skip' && k !== 'hufc-minimap' && k !== 'hufc-scorebug' && k.indexOf('hufc-vlpic:') !== 0; }
   if(!window.indexedDB){ start(); return; }
   var req;
   try{ req = indexedDB.open('hufc-plans', 1); }catch(e){ start(); return; }
@@ -5670,7 +5672,15 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       var c = st.openCursor();
       c.onsuccess = function(){ var cur = c.result; if(cur){ ks.push(String(cur.key)); vs.push(cur.value); cur.continue(); } };
       tx.oncomplete = function(){
-        ks.forEach(function(k, i){ if(!Object.prototype.hasOwnProperty.call(mem, k)) keys.push(k); mem[k] = String(vs[i]); });
+        /* (ones that were moved across before: back to the browser's storage, and out of the database) */
+        var back = [];
+        ks.forEach(function(k, i){ if(!mine(k)){ back.push([k, vs[i]]); return; } if(!Object.prototype.hasOwnProperty.call(mem, k)) keys.push(k); mem[k] = String(vs[i]); });
+        if(back.length){
+          try{
+            var bx = db.transaction('kv', 'readwrite'), bs = bx.objectStore('kv');
+            back.forEach(function(p){ try{ if(real && real.getItem(p[0]) == null) real.setItem(p[0], String(p[1])); }catch(e){} try{ bs.delete(p[0]); }catch(e){} });
+          }catch(e){}
+        }
         /* the first time: move what's in the browser's storage across (the database's copy wins if both have it) */
         var move = [];
         if(real){ try{ for(var i = 0; i < real.length; i++){ var k = real.key(i); if(k && mine(k)) move.push(k); } }catch(e){} }
@@ -20661,6 +20671,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.34', d:'9 Dec 2026', t:'Fixes', n:['Fixed: removing a video clip from a pre-game board could delete the video that a board in Saved boards still plays','Fixed (iPhone, iPad and the planner in a browser): the mini map and scoreboard switches on a match video went back on each time the app opened, and the clip pictures in Clips were made again every time — they now stay']},
     {v:'4.33', d:'9 Dec 2026', t:'Mini map pitch markings', n:['The mini map over the match video has the D at each box, the corner arcs, and the penalty and centre spots']},
     {v:'4.32', d:'9 Dec 2026', t:'Analysis for all your teams, with collaborators', n:['An analysis is under all your teams (U18–23) — no Folder picker','Collaborators on an analysis: tick other coaches and they can change it too, like a session']},
     {v:'4.31', d:'9 Dec 2026', t:'Practices at the same time', n:['Run-sheet: “+ Same time” on a practice runs it at the same time as the one above — they start together, the longer one decides when the next practice starts','The finish time and the session’s length are the real time on the clock (with the practices’ minutes added up underneath), on the run-sheet, at the top and on the Home cards']},
@@ -22176,6 +22187,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           const k = hufcStore.key(i);
           if(k && (k.indexOf(LS_PREFIX) === 0 || k.indexOf(TG_PRE + 'clip-') === 0) && (hufcStore.getItem(k) || '').indexOf(id) !== -1) return;
         }
+        if(clipInLibrary(id)) return;   /* (a saved board still plays it: its video stays) */
       }catch(e){ return; }
       pgMedia.del(id).catch(function(){});
       if(pgUrls[id]){ URL.revokeObjectURL(pgUrls[id]); delete pgUrls[id]; }
