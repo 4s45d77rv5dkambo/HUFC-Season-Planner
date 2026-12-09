@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209103435">
+<meta name="hufc-build" content="20261209115251">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2841,7 +2841,7 @@ html.view-home .se-page .se-appbar{display:block;}
 
 /* ---------- Collaborators ---------- */
 .collab-btn{position:relative;}
-body.doc-pregame .collab-btn{display:none !important;}   /* collaborators are for sessions only */
+body.doc-pregame:not(.doc-analysis) .collab-btn{display:none !important;}   /* collaborators are for sessions and analyses */
 .collab-btn svg{vertical-align:-3px;}
 .collab-btn.on{border-color:var(--black);}
 .collab-n{display:inline-grid; place-items:center; min-width:18px; height:18px; margin-left:5px; padding:0 4px; border-radius:9px; background:var(--yellow); color:var(--black); font-size:11px; font-weight:700; line-height:1;}
@@ -8398,6 +8398,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(readOnly) return;                    /* another age group's session: view only */
     syncBoards();
     try{ if(!isPre(state)) drillClaim(state); }catch(e){}
+    try{   /* an analysis keeps the teams of the coach who made it, so it's under all of them on every device */
+      if(isAna(state) && isMineObj(state)){ const g = groupOf(state), ms = myGroups().filter(function(t){ return t !== g; }).sort(function(a, b){ return AGE_GROUPS.indexOf(a) - AGE_GROUPS.indexOf(b); });
+        if(ms.length) state.groups = ms; else delete state.groups; }
+    }catch(e){}
     updateLibrary(state);
     if(!suppressCommit) commitHistory();
     if(liveKey !== storageKey) liveReset();
@@ -19107,7 +19111,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* a coach the plan's own coach added as a collaborator: they can change it too (not delete it, or change who's on it) */
   /* you: the id this planner is linked with and your HUFC account (in the Windows program these can be two different ids) */
   function meIds(){ const a = []; if(who && who.uid) a.push(who.uid); try{ const u = CLOUD && CLOUD.user ? CLOUD.user() : null; if(u && u.uid && a.indexOf(u.uid) === -1) a.push(u.uid); }catch(e){} return a; }
-  function isCollab(x){ const ids = meIds(); return !!(ids.length && x && x.doc !== 'pregame' && Array.isArray(x.collab) && x.owner && ids.indexOf(x.owner) === -1 && x.collab.some(function(u){ return ids.indexOf(u) !== -1; })); }
+  function isCollab(x){ const ids = meIds(); return !!(ids.length && x && (x.doc !== 'pregame' || x.ana) && Array.isArray(x.collab) && x.owner && ids.indexOf(x.owner) === -1 && x.collab.some(function(u){ return ids.indexOf(u) !== -1; })); }
   function amAdmin(){
     if(who && who.admin) return true;
     try{ const u = CLOUD && CLOUD.user ? CLOUD.user() : null; if(u && u.admin) return true; }catch(e){}
@@ -19145,6 +19149,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function planTeams(x){
     const g = groupOf(x);
     if(x && x.practice){ const ts = [g].concat(Array.isArray(x.groups) ? x.groups : []).filter(function(t, i, a){ return t && AGE_GROUPS.indexOf(t) !== -1 && a.indexOf(t) === i; }); return ts.length ? ts : (g ? [g] : []); }
+    if(x && x.doc === 'pregame' && x.ana){   /* an analysis: all of its coach's teams */
+      let ts = [g].concat(Array.isArray(x.groups) ? x.groups : []);
+      if(!Array.isArray(x.groups) && isMineObj(x)){ try{ ts = ts.concat(myGroups()); }catch(e){} }
+      ts = ts.filter(function(t, i, a){ return t && AGE_GROUPS.indexOf(t) !== -1 && a.indexOf(t) === i; });
+      return ts.length ? ts : (g ? [g] : []);
+    }
     if(!x || x.kind || x.doc === 'pregame' || !x.meta) return g ? [g] : [];
     try{ const ts = attTeams(x).filter(Boolean); return ts.length ? ts : (g ? [g] : []); }catch(e){ return g ? [g] : []; }
   }
@@ -19426,7 +19436,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const wrap = document.getElementById('folderPickWrap'), sel = document.getElementById('folderPick');
     if(!wrap || !sel) return;
     const ms = myGroups(), item = isLineupView() ? lu : state, g = item && groupOf(item);
-    const show = ms.length > 1 && !readOnly && isMine(g) && (isLineupView() || isPre(state));   /* (a session's teams come from its Squad / Group box) */
+    const show = ms.length > 1 && !readOnly && isMine(g) && (isLineupView() || (isPre(state) && !isAna(state)));   /* (a session's teams come from its Squad / Group box; an analysis is under all its coach's teams) */
     wrap.hidden = !show;
     if(!show) return;
     sel.innerHTML = '';
@@ -20640,6 +20650,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.32', d:'9 Dec 2026', t:'Analysis for all your teams, with collaborators', n:['An analysis is under all your teams (U18–23) — no Folder picker','Collaborators on an analysis: tick other coaches and they can change it too, like a session']},
     {v:'4.31', d:'9 Dec 2026', t:'Practices at the same time', n:['Run-sheet: “+ Same time” on a practice runs it at the same time as the one above — they start together, the longer one decides when the next practice starts','The finish time and the session’s length are the real time on the clock (with the practices’ minutes added up underneath), on the run-sheet, at the top and on the Home cards']},
     {v:'4.26', d:'8 Dec 2026', t:'Analysis', n:['Video → Analysis: analyse a game and present it to the players — a board for each of the six phases and both transitions','Each board is just the clips from the game, each with a line or two to explain it (a match clip’s note comes with it); ▶ Present shows it full screen, a board at a time','Start one from + New → Analysis or + New analysis on its page; the top has the opponent, date and result']},
     {v:'4.29', d:'8 Dec 2026', t:'Analysis: the match report', n:['An analysis’s stats and maps in one dark match report: the score at the top, then Stats · Shot map · Pass map · Possession map','The stats in an even grid of categories, the side ahead on each brighter; each map full width with its key numbers beside it','▶ Present: every category fits on the Match stats slide; each map slide in the same style','The Analysis icon moves when you rest on or tap it: the lens sweeps and the bars grow','Present: going on from the title slide no longer makes the next slide drop slightly','The Home icon has a door','The shot, pass and possession maps’ pitch has the D at each box and the corner arcs','The possession map shows which way the team attacked with a long arrow (in place of the note)']},
@@ -24604,13 +24615,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const badge = document.getElementById('collabN'); if(badge){ badge.hidden = !n; badge.textContent = n ? String(n) : ''; }
     const mine = isCollab(x);
     collabBtn.classList.toggle('on', mine || n > 0);
-    collabBtn.title = mine ? 'You’re a collaborator on ' + (coachOf(x) || 'this coach') + '’s ' + (isPre(x) ? 'pre-game' : 'session') + ' — you can change it'
+    const wh = isAna(x) ? 'analysis' : isPre(x) ? 'pre-game' : 'session';
+    collabBtn.title = mine ? 'You’re a collaborator on ' + (coachOf(x) || 'this coach') + '’s ' + wh + ' — you can change it'
       : n ? (n === 1 ? collabNames(x)[0] || '1 coach' : n + ' coaches') + ' can change this too · tap to change who'
-      : 'Collaborators: let other coaches change this ' + (isPre(x) ? 'pre-game' : 'session') + ' too';
+      : 'Collaborators: let other coaches change this ' + wh + ' too';
   }
   function collabOpen(){
-    const x = typeof state !== 'undefined' ? state : null; if(!x || isPre(x)) return;   /* (sessions only) */
-    const what = isPre(x) ? 'pre-game' : 'session';
+    const x = typeof state !== 'undefined' ? state : null; if(!x || (isPre(x) && !isAna(x))) return;   /* (sessions and analyses) */
+    const what = isAna(x) ? 'analysis' : isPre(x) ? 'pre-game' : 'session';
     const signedIn = !!(CLOUD && CLOUD.user && CLOUD.user());
     const member = signedIn && CLOUD.member && CLOUD.member() === true;
     const body = h('div', {class:'se-form-body collab-body'});
