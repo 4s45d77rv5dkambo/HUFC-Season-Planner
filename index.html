@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209145044">
+<meta name="hufc-build" content="20261209145351">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -11067,7 +11067,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     renderFolderBar();
     renderShared(); sharesRefresh();
     const allPlans = listSessions(true).filter(function(x){ return inView(x.plan); });
-    const sessions = allPlans.filter(function(x){ return !isPre(x.plan); }), pregames = allPlans.filter(function(x){ return isPre(x.plan) && !isAna(x.plan); }), analyses = allPlans.filter(function(x){ return isAna(x.plan); });
+    const byGame = function(a, b){ return gameOrder(luDateToIso(a.plan.meta && a.plan.meta.date), luDateToIso(b.plan.meta && b.plan.meta.date), a.plan.savedAt, b.plan.savedAt); };
+    const sessions = allPlans.filter(function(x){ return !isPre(x.plan); }), pregames = allPlans.filter(function(x){ return isPre(x.plan) && !isAna(x.plan); }).sort(byGame), analyses = allPlans.filter(function(x){ return isAna(x.plan); }).sort(byGame);
     const card = function(x){ return sessionCard(x, renderHome); };
     document.getElementById('sessionsCount').textContent = sessions.length ? sessions.length + (sessions.length === 1 ? ' session' : ' sessions') : '';
     homeFill('sessions', document.getElementById('homeSessions'), document.getElementById('sessionsMore'), sessions, homeQuery('sessionSearch'), planMatches, card,
@@ -14325,6 +14326,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return h('div', {class:'cell'}, h('span', {class:'lbl', text:'Competition / age group'}), h('div', {class:'lu-combo-pair'}, compBox, ageBox));
   }
   /* dates are kept as dd/mm/yy (as before); the calendar picker works with yyyy-mm-dd */
+  /* v4.39: in the game's order, newest game first; no date: after them, newest change first */
+  function gameOrder(ia, ib, sa, sb){
+    ia = ia || ''; ib = ib || '';
+    if(ia && ib && ia !== ib) return ib.localeCompare(ia);
+    if(!!ia !== !!ib) return ia ? -1 : 1;
+    return (+sb || 0) - (+sa || 0);
+  }
   function luDateToIso(t){
     const m = clean(t).match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/); if(!m) return '';
     const y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
@@ -15271,7 +15279,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         if(ok) out.push({key:k, lu:L});
       }
     }catch(e){}
-    return out.sort(function(a, b){ return (b.lu.savedAt || 0) - (a.lu.savedAt || 0); });
+    return out.sort(function(a, b){ return gameOrder(luDateToIso(a.lu.meta && a.lu.meta.date), luDateToIso(b.lu.meta && b.lu.meta.date), a.lu.savedAt, b.lu.savedAt); });
   }
   function renderLineupCards(){
     const box = document.getElementById('homeLineups'); if(!box) return;
@@ -15990,7 +15998,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         if(m && m.kind === 'match') out.push({key:k, m:m});
       }
     }catch(e){}
-    return out.sort(function(a, b){ return (b.m.savedAt || 0) - (a.m.savedAt || 0); });
+    const iso = {}; out.forEach(function(x){ iso[x.key] = mvIso(x.m); });
+    return out.sort(function(a, b){ return gameOrder(iso[a.key], iso[b.key], a.m.savedAt, b.m.savedAt); });
+  }
+  /* v4.39: a match video's date — its lineup's, else its pre-game's */
+  function mvIso(m){
+    try{
+      const L = m.luId ? anLoadLu(m.luId) : null; if(L && L.meta) { const d = luDateToIso(L.meta.date); if(d) return d; }
+      const P = m.pgId ? anPgFind(m.pgId) : null; if(P && P.plan && P.plan.meta){ const d = luDateToIso(P.plan.meta.date); if(d) return d; }
+    }catch(e){}
+    return '';
   }
   function mvNew(luId){
     const m = {kind:'match', v:1, id:newId(), title:'', luId:luId || '', group:myGroup(), savedAt:Date.now(), analysis:{}};
@@ -20764,6 +20781,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.39', d:'9 Dec 2026', t:'In the order of the games', n:['Lineups, pre-games, analyses and match videos are listed by the game’s date, newest game first — not by when they were last changed']},
     {v:'4.38', d:'9 Dec 2026', t:'AM and DM', n:['Positions: every player listed CAM is now AM, and CDM is now DM — in the squads, Squads and lineups','Lineups label those spots DM and AM too']},
     {v:'4.37', d:'9 Dec 2026', t:'No more frozen clips', n:['Fixed: a clip taken off a board still showed “✓ On the board”, so it couldn’t go back on','“Add to a pre-game” from Clips is instant too','Fixed: a clip’s video could freeze while its sound kept going — it was made while the app was in the background. Making a clip now waits while the app is in the background and carries on when you’re back','A clip plays from the match video whenever that’s on this device','“↻ Make video again” on a clip in the match video remakes a video that went wrong']},
     {v:'4.36', d:'9 Dec 2026', t:'Mini map in your clips', n:['A clip you cut from a match with Veo’s player positions shows the mini map, so you can show where everyone is — the players out of the picture too','It’s there when the clip plays on a board, in Present, in Clips and in the video you share; untick “Mini map in the clip” to leave it out of a clip']},
