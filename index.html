@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261209124500">
+<meta name="hufc-build" content="20261209134842">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20672,6 +20672,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
     {v:'4.34', d:'9 Dec 2026', t:'Fixes', n:['Fixed: removing a video clip from a pre-game board could delete the video that a board in Saved boards still plays','Fixed (iPhone, iPad and the planner in a browser): the mini map and scoreboard switches on a match video went back on each time the app opened, and the clip pictures in Clips were made again every time — they now stay']},
+    {v:'4.35', d:'9 Dec 2026', t:'Clips onto a board straight away', n:['A match clip goes onto an analysis or pre-game board straight away and plays from the match video — no more waiting while it’s copied','When the clip already has its own video on this device, that copy (with any drawings) is made in the background and quietly takes its place']},
     {v:'4.33', d:'9 Dec 2026', t:'Mini map pitch markings', n:['The mini map over the match video has the D at each box, the corner arcs, and the penalty and centre spots']},
     {v:'4.32', d:'9 Dec 2026', t:'Analysis for all your teams, with collaborators', n:['An analysis is under all your teams (U18–23) — no Folder picker','Collaborators on an analysis: tick other coaches and they can change it too, like a session']},
     {v:'4.31', d:'9 Dec 2026', t:'Practices at the same time', n:['Run-sheet: “+ Same time” on a practice runs it at the same time as the one above — they start together, the longer one decides when the next practice starts','The finish time and the session’s length are the real time on the clock (with the practices’ minutes added up underneath), on the run-sheet, at the top and on the Home cards']},
@@ -22227,6 +22228,19 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgOnline(){ return !!(window.claude && typeof window.claude.use === 'function'); }
   function pgMountClip(c, box, big){
     box.innerHTML = '';
+    if(c.kind === 'mc'){
+      let m = null; try{ m = JSON.parse(hufcStore.getItem(c.mkey)); }catch(e){}
+      const mc = m && ((m.analysis || {}).clips || []).find(function(z){ return z.id === c.cid; });
+      if(!m){ box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip’s match video isn’t on this device.'})); return; }
+      box.appendChild(h('div', {class:'pg-clip-missing', text:'Loading the clip…'}));
+      vlMcSrc({key:c.mkey, m:m, c:mc || {id:c.cid, start:c.from, end:c.to, virtual:true}}).then(function(r){
+        box.innerHTML = '';
+        if(!r){ box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip plays from its match video, which isn’t on this device · open the planner where the match video is'})); return; }
+        box.appendChild(pgVideo(r.url, clean(c.title), r.seg));
+        const v = box.querySelector('video'); if(v && !big) v.play().catch(function(){});
+      }).catch(function(){ box.innerHTML = ''; box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip can’t play here.'})); });
+      return;
+    }
     if(c.kind === 'asset'){
       if(!pgOnline()){ box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip was uploaded to the online planner — it plays there (on your phone or in the online app), or add the video here with + Upload video.'})); return; }
       box.appendChild(pgVideo('/_blob/' + c.asset, clean(c.title)));
@@ -22592,7 +22606,56 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return wrap;
   }
   /* a clip cut from a match video, onto a board of the open pre-game (with its drawings) */
+  /* v4.34: straight onto the board as that stretch of the match video; its own video comes along in the background when it can */
   async function pgBoardAddMc(d, mkey, cid, quiet){
+    let m = null; try{ m = JSON.parse(hufcStore.getItem(mkey)); }catch(e){}
+    const mc = m && ((m.analysis || {}).clips || []).find(function(z){ return z.id === cid; });
+    if(!mc) return pgBoardAddMcSlow(d, mkey, cid, quiet);
+    let players = []; { const keepM = anM; try{ anM = m; players = (mc.pids || []).map(function(p){ try{ return anPlayerLabel(p); }catch(e){ return ''; } }).filter(Boolean); }finally{ anM = keepM; } }
+    const clip = {id:newId(), kind:'mc', mkey:mkey, cid:cid, from:Math.max(0, +mc.start || 0), to:Math.max((+mc.start || 0) + 0.5, +mc.end || (+mc.start || 0) + 10),
+      title:clean(mc.name) + (players.length ? ' — ' + players.join(', ') : ''), name:clean(mc.name)};
+    if(isAna() && clean(mc.note)) clip.note = clean(mc.note);
+    syncBoards();
+    d.clips = Array.isArray(d.clips) ? d.clips : []; d.clips.push(clip);
+    rerender(); saveLocal();
+    anClipMarkBoard(mkey, cid, {pg:state.planId, did:d.id, name:clean(d.name) || 'board'});
+    setStatus('Clip added to this board');
+    pgMcLater(storageKey, d.id, clip, mc);
+    return true;
+  }
+  /* its own video, made in the background (one at a time) when the clip already has a video on this device — then it takes the place of the stretch */
+  let pgMcQ = Promise.resolve();
+  function pgMcLater(pkey, did, ref, mc){
+    if(!mc || mc.virtual) return;   /* (only a stretch of the match so far: it keeps playing from the match) */
+    pgMcQ = pgMcQ.then(async function(){
+      let has = false; try{ has = !!(await anClipUrl(mc)); }catch(e){}
+      if(!has) return;
+      const r = await anClipForBoard(ref.mkey, ref.cid); if(!r) return;
+      const id = newId(), clip = {id:id, kind:'file', name:r.name, size:r.blob.size, title:ref.title};
+      try{
+        if(window.hufcDesktop && window.hufcDesktop.saveVideo){
+          const sv = await window.hufcDesktop.saveVideo('', id, r.title, new File([r.blob], r.name, {type:r.blob.type}));
+          if(sv && sv.file) clip.local = sv.file; else await pgMedia.put(id, r.blob);
+        } else await pgMedia.put(id, r.blob);
+      }catch(e){ return; }
+      pgMcSwap(pkey, did, ref.id, clip, 0);
+    }).catch(function(e){ console.warn('clip video', e); });
+  }
+  function pgMcSwap(pkey, did, refId, clip, tries){
+    const put = function(s){
+      const d = (s.drills || []).find(function(x){ return x && x.id === did; }); if(!d || !Array.isArray(d.clips)) return false;
+      const i = d.clips.findIndex(function(c){ return c && c.id === refId; }); if(i === -1) return false;
+      const old = d.clips[i]; clip.title = old.title; if(old.note !== undefined) clip.note = old.note;   /* (its name and words as they are now) */
+      d.clips[i] = clip; return true;
+    };
+    if(typeof state !== 'undefined' && state && storageKey === pkey){
+      if(typeof liveBusy === 'function' && liveBusy() && tries < 30){ setTimeout(function(){ pgMcSwap(pkey, did, refId, clip, tries + 1); }, 2000); return; }
+      syncBoards(); if(put(state)){ rerender(); saveLocal(); driveSoon(); }
+      return;
+    }
+    try{ const s = JSON.parse(hufcStore.getItem(pkey)); if(s && put(s)){ s.savedAt = Math.max(Date.now(), (+s.savedAt || 0) + 1); hufcStore.setItem(pkey, JSON.stringify(s)); clubSyncSoon(); } }catch(e){}
+  }
+  async function pgBoardAddMcSlow(d, mkey, cid, quiet){
     setStatus('Adding the clip…', 'saving');
     const r = await anClipForBoard(mkey, cid);
     if(!r){ setStatus(document.getElementById('anModal').hidden ? 'Couldn’t make that clip’s video · open its match video, then add the clip again' : 'Open the match video, then add the clip again', 'warn'); return false; }
@@ -22781,6 +22844,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgClipRow(d, c){
     const title = h('input', {type:'text', class:'pg-clip-title', value:c.title || '', placeholder:'Name this clip', 'aria-label':'Clip name', oninput:function(e){ c.title = e.target.value; scheduleSave(); }});
     const sub = c.kind === 'link' ? pgSource(c.url) + ' · ' + c.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60)
+      : c.kind === 'mc' ? 'From the match video · ' + (function(t){ t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); })(c.from) + '–' + (function(t){ t = Math.max(0, Math.floor(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); })(c.to)
       : (c.kind === 'asset' ? 'Video · plays on every device' : c.drive ? 'Video · on Google Drive · plays on every device' : c.local ? 'Video · in your Videos folder' : 'Video file') + (c.size ? ' · ' + pgSize(c.size) : '');
     const player = h('div', {class:'pg-clip-player', hidden:true});
     const play = h('button', {type:'button', class:'pg-play', title:'Play the clip', 'aria-label':'Play the clip', html:PG_PLAY, onclick:function(){
