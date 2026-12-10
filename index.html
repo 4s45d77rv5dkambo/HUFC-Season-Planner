@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261210143545">
+<meta name="hufc-build" content="20261210143910">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -830,9 +830,10 @@ button{cursor:pointer;}
 .rs-grip{display:inline-block; width:14px; margin:0 6px 0 -4px; color:var(--grey); opacity:0; cursor:grab; touch-action:none; user-select:none; font-size:14px; line-height:1; vertical-align:-1px; transition:opacity .15s;}
 .runsheet tbody tr:hover .rs-grip, .rs-grip:focus{opacity:1;}
 @media (hover:none){ .rs-grip{opacity:.55;} }
-.runsheet tbody tr.rs-dragging td{background:rgba(255,212,0,.18);}
-.runsheet tbody tr.rs-drop-before td{box-shadow:inset 0 3px 0 var(--black);}
-.runsheet tbody tr.rs-drop-after td{box-shadow:inset 0 -3px 0 var(--black);}
+.runsheet tbody tr.rs-dragging{position:relative; z-index:3; box-shadow:0 6px 18px rgba(0,0,0,.18);}
+.runsheet tbody tr.rs-dragging td{background:#fff8d6;}
+.runsheet tbody tr.rs-slide{transition:transform .18s cubic-bezier(.2,.7,.3,1);}
+.runsheet tbody tr.rs-settle{transition:transform .15s ease-out;}
 body.rs-dragging-on, body.rs-dragging-on *{cursor:grabbing !important; user-select:none !important;}
 body.read-only .rs-grip, html.print-sim .rs-grip{display:none;}
 @media print{ .rs-grip{display:none !important;} }
@@ -9636,21 +9637,36 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const rows = function(){ return Array.prototype.filter.call(body.children, function(r){ return r.dataset && r.dataset.i != null; }); };
     tr.classList.add('rs-dragging'); document.body.classList.add('rs-dragging-on');
     try{ g.setPointerCapture(e.pointerId); }catch(x){}
+    /* where every line sits before the drag: the others slide by the dragged line's height as it passes them */
+    const rs0 = rows(), box = rs0.map(function(r){ const b = r.getBoundingClientRect(); return {top:b.top, h:b.height, mid:b.top + b.height / 2}; });
+    const hh = box[from].h, y0 = e.clientY;
+    rs0.forEach(function(r, k){ if(k !== from) r.classList.add('rs-slide'); });
     const move = function(ev){
-      const rs = rows(); let j = rs.length - 1;
-      for(let k = 0; k < rs.length; k++){ const r = rs[k].getBoundingClientRect(); if(ev.clientY < r.top + r.height / 2){ j = k; break; } }
-      /* j: the row the practice goes in front of (or the end) */
-      const last = rs[rs.length - 1].getBoundingClientRect();
-      const end = ev.clientY >= last.top + last.height / 2;
-      to = end ? rs.length - 1 : (j > from ? j - 1 : j);
-      rs.forEach(function(r){ r.classList.remove('rs-drop-before', 'rs-drop-after'); });
-      if(to !== from){ if(end) rs[rs.length - 1].classList.add('rs-drop-after'); else rs[j].classList.add('rs-drop-before'); }
+      const dy = ev.clientY - y0;
+      tr.style.transform = 'translateY(' + dy + 'px)';
+      const c = box[from].mid + dy;
+      let t = from;
+      while(t + 1 < box.length && c > box[t + 1].mid) t++;
+      while(t - 1 >= 0 && c < box[t - 1].mid) t--;
+      to = t;
+      rs0.forEach(function(r, k){
+        if(k === from) return;
+        const s = (from < k && k <= to) ? -hh : (to <= k && k < from) ? hh : 0;
+        r.style.transform = s ? 'translateY(' + s + 'px)' : '';
+      });
     };
     const up = function(){
       g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
       document.body.classList.remove('rs-dragging-on');
-      rows().forEach(function(r){ r.classList.remove('rs-drop-before', 'rs-drop-after', 'rs-dragging'); });
-      if(to === from) return;
+      /* settle into its place, then the run-sheet is drawn in the new order */
+      let slot = 0; for(let k = 0; k < box.length; k++){ if(k === from) continue; if(k < to + (to >= from ? 1 : 0)) slot += box[k].h; }
+      const target = (box[0].top + slot) - box[from].top;
+      tr.classList.add('rs-settle'); tr.style.transform = 'translateY(' + target + 'px)';
+      const done = function(){ rs0.forEach(function(r){ r.classList.remove('rs-slide', 'rs-settle', 'rs-dragging'); r.style.transform = ''; }); };
+      if(to === from){ setTimeout(done, 160); return; }
+      setTimeout(function(){ done(); commit(); }, 160);
+    };
+    const commit = function(){
       syncBoards();
       const d = state.drills[from]; if(!d) return;
       state.drills.splice(from, 1); state.drills.splice(to, 0, d);
