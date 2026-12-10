@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261210104238">
+<meta name="hufc-build" content="20261210143545">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -826,6 +826,16 @@ button{cursor:pointer;}
 .rs-par-btn:hover{color:var(--black); border-color:var(--grey);}
 .rs-par-btn.on{border:1px solid var(--yellow); background:var(--yellow); color:var(--black);}
 .rs-sum{display:block; font-weight:400; font-size:12.5px; color:var(--grey);}
+/* v4.45: drag a practice by its handle */
+.rs-grip{display:inline-block; width:14px; margin:0 6px 0 -4px; color:var(--grey); opacity:0; cursor:grab; touch-action:none; user-select:none; font-size:14px; line-height:1; vertical-align:-1px; transition:opacity .15s;}
+.runsheet tbody tr:hover .rs-grip, .rs-grip:focus{opacity:1;}
+@media (hover:none){ .rs-grip{opacity:.55;} }
+.runsheet tbody tr.rs-dragging td{background:rgba(255,212,0,.18);}
+.runsheet tbody tr.rs-drop-before td{box-shadow:inset 0 3px 0 var(--black);}
+.runsheet tbody tr.rs-drop-after td{box-shadow:inset 0 -3px 0 var(--black);}
+body.rs-dragging-on, body.rs-dragging-on *{cursor:grabbing !important; user-select:none !important;}
+body.read-only .rs-grip, html.print-sim .rs-grip{display:none;}
+@media print{ .rs-grip{display:none !important;} }
 body.read-only .rs-par-btn:not(.on), html.print-sim .rs-par-btn:not(.on){display:none;}
 body.read-only .rs-par-btn, html.print-sim .rs-par-btn{pointer-events:none;}
 @media print{ .rs-par-btn:not(.on){display:none !important;} .rs-par-btn{pointer-events:none;} }
@@ -9585,8 +9595,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         const ct = clk.times[i], a = ct.a, b = ct.b, nx = clk.times[i + 1];
         const time = start ? fmtTime(start.min + a, start.twelve) + '–' + fmtTime(start.min + b, start.twelve) : fmtMin(a) + '–' + fmtMin(b) + '′';
         const grouped = ct.par || !!(nx && nx.par);
-        tbody.appendChild(h('tr', {class:grouped ? 'rs-together' : ''},
-          h('td', {class:'rs-time', text:time}),
+        tbody.appendChild(h('tr', {class:grouped ? 'rs-together' : '', 'data-i':String(i)},
+          h('td', {class:'rs-time'}, h('span', {class:'rs-grip', title:'Drag to move this practice', 'aria-hidden':'true', text:'⠿'}), time),
           h('td', {class:'rs-name'},
             h('a', {href:'#drill-' + d.id, text:(i+1) + '. ' + (d.name || 'Untitled practice')}),
             i > 0 ? h('button', {type:'button', class:'rs-par-btn' + (ct.par ? ' on' : ''), 'data-i':String(i), 'aria-pressed':ct.par ? 'true' : 'false',
@@ -9617,6 +9627,39 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const pfc = document.getElementById('printFooterCoach'); if(pfc) setTextIf(pfc, fcs.length ? (fcs.length > 1 ? 'Coaches: ' : 'Coach: ') + fcs.join(', ') : '');
     document.querySelectorAll('.drill-no').forEach(function(n, i){ setTextIf(n, String(i + 1)); });
   }
+  /* v4.45: drag a practice up or down on the run-sheet by its ⠿ handle */
+  document.addEventListener('pointerdown', function(e){
+    const g = e.target && e.target.closest && e.target.closest('.rs-grip'); if(!g || readOnly || isPre() || e.button > 0) return;
+    const tr = g.closest('tr'), body = tr && tr.parentNode; if(!tr || !body) return;
+    e.preventDefault();
+    const from = +tr.dataset.i; let to = from;
+    const rows = function(){ return Array.prototype.filter.call(body.children, function(r){ return r.dataset && r.dataset.i != null; }); };
+    tr.classList.add('rs-dragging'); document.body.classList.add('rs-dragging-on');
+    try{ g.setPointerCapture(e.pointerId); }catch(x){}
+    const move = function(ev){
+      const rs = rows(); let j = rs.length - 1;
+      for(let k = 0; k < rs.length; k++){ const r = rs[k].getBoundingClientRect(); if(ev.clientY < r.top + r.height / 2){ j = k; break; } }
+      /* j: the row the practice goes in front of (or the end) */
+      const last = rs[rs.length - 1].getBoundingClientRect();
+      const end = ev.clientY >= last.top + last.height / 2;
+      to = end ? rs.length - 1 : (j > from ? j - 1 : j);
+      rs.forEach(function(r){ r.classList.remove('rs-drop-before', 'rs-drop-after'); });
+      if(to !== from){ if(end) rs[rs.length - 1].classList.add('rs-drop-after'); else rs[j].classList.add('rs-drop-before'); }
+    };
+    const up = function(){
+      g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up);
+      document.body.classList.remove('rs-dragging-on');
+      rows().forEach(function(r){ r.classList.remove('rs-drop-before', 'rs-drop-after', 'rs-dragging'); });
+      if(to === from) return;
+      syncBoards();
+      const d = state.drills[from]; if(!d) return;
+      state.drills.splice(from, 1); state.drills.splice(to, 0, d);
+      if(d.par) delete d.par;   /* (moved on its own: it runs after the one above it now) */
+      rerender(); saveLocal();
+      setStatus('Moved “' + (clean(d.name) || 'practice') + '” to ' + (to + 1));
+    };
+    g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  });
   document.addEventListener('click', function(e){
     const b = e.target && e.target.closest && e.target.closest('.rs-par-btn'); if(!b) return;
     e.preventDefault(); e.stopPropagation();
@@ -20818,6 +20861,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.45', d:'10 Dec 2026', t:'Drag practices on the run-sheet', n:['Drag a practice up or down on the run-sheet by the ⠿ at the start of its line — with the mouse or your finger']},
     {v:'4.44', d:'10 Dec 2026', t:'Team names', n:['The team names at the top of a match video show as real names, ready to change — not grey hints']},
     {v:'4.43', d:'10 Dec 2026', t:'Fix', n:['The other things the planner does by itself (video library pictures, shot ends from Veo, board clips’ own copies, Google Drive links) can’t put an old copy back over newer work from another device either']},
     {v:'4.42', d:'10 Dec 2026', t:'Fix', n:['Fixed: changing positions to AM and DM could put back an old copy of a squad from another device or browser — players added since went missing and old notes (like a holiday) came back. Those changes now never count as newer than your latest work']},
