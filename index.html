@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261210143910">
+<meta name="hufc-build" content="20261213104832">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20877,6 +20877,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.46', d:'13 Dec 2026', t:'Clips in Present', n:['In Present, a clip opens full screen when it plays — Esc or ✕ takes you back to the slide','Space starts and stops the slide’s clip (the arrow keys and Next still change slides)']},
     {v:'4.45', d:'10 Dec 2026', t:'Drag practices on the run-sheet', n:['Drag a practice up or down on the run-sheet by the ⠿ at the start of its line — with the mouse or your finger']},
     {v:'4.44', d:'10 Dec 2026', t:'Team names', n:['The team names at the top of a match video show as real names, ready to change — not grey hints']},
     {v:'4.43', d:'10 Dec 2026', t:'Fix', n:['The other things the planner does by itself (video library pictures, shot ends from Veo, board clips’ own copies, Google Drive links) can’t put an old copy back over newer work from another device either']},
@@ -23180,8 +23181,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           const on = pgShowEl.querySelector('.pg-show-speed button.on'), to = on && ((e.key === '-' || e.key === '_') ? on.previousElementSibling : on.nextElementSibling);
           if(to) to.click();
         }
+        /* Space on a slide with clips: starts (full screen) / stops its clip — the last one you played, or the first */
+        else if(e.key === ' ' && pgShowClipWrap()){ e.preventDefault(); const w = pgShowClipWrap(); if(w._toggle) w._toggle(); else { const v = w.querySelector('video'); if(v){ if(v.paused) v.play().catch(function(){}); else v.pause(); } } }
         else if(e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' '){ e.preventDefault(); pgShowGo(1); }
         else if(e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); pgShowGo(-1); }
+      }, true);
+      /* a clip that starts playing in Present goes full screen (Esc or ✕ back to the slide; Space stops and starts it) */
+      pgShowEl.addEventListener('play', function(e){
+        const v = e.target; if(!v || v.tagName !== 'VIDEO') return;
+        const w = v.closest('.pg-vid'); if(!w || !w.closest('.pg-show-video')) return;
+        pgShowEl._lastClip = w;
+        if(!w.classList.contains('pg-vid-max')) pgVidViewer(w, true);
       }, true);
     }
     clearTimeout(pgShowEl._closeT); pgShowEl.classList.remove('pg-closing');
@@ -23204,6 +23214,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     try{ if(document.documentElement.requestFullscreen && !document.fullscreenElement) fs = document.documentElement.requestFullscreen(); }catch(e){}
     if(fs && fs.then){ fs.then(function(){ setTimeout(show, 140); }, show); setTimeout(show, 700); }
     else show();
+  }
+  /* the slide's clip that Space starts and stops: the one last played on this slide, else the first */
+  function pgShowClipWrap(){
+    if(!pgShowEl) return null;
+    const l = pgShowEl._lastClip;
+    if(l && l.isConnected && (pgShowEl.contains(l) || (l._ph && pgShowEl.contains(l._ph)))) return l;
+    return pgShowEl.querySelector('.pg-show-video .pg-vid');
   }
   /* the pitch in Present mode, with ▶ Play when the board has animation steps */
   let pgShowAnim = null;
