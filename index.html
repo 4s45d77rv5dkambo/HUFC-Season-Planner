@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213104832">
+<meta name="hufc-build" content="20261213105941">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20877,6 +20877,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.47', d:'13 Dec 2026', t:'Present stays full screen', n:['In Present, Esc closes a full-screen clip and you stay full screen (the Windows taskbar no longer comes back) — Esc on a slide closes Present']},
     {v:'4.46', d:'13 Dec 2026', t:'Clips in Present', n:['In Present, a clip opens full screen when it plays — Esc or ✕ takes you back to the slide','Space starts and stops the slide’s clip (the arrow keys and Next still change slides)']},
     {v:'4.45', d:'10 Dec 2026', t:'Drag practices on the run-sheet', n:['Drag a practice up or down on the run-sheet by the ⠿ at the start of its line — with the mouse or your finger']},
     {v:'4.44', d:'10 Dec 2026', t:'Team names', n:['The team names at the top of a match video show as real names, ready to change — not grey hints']},
@@ -23212,8 +23213,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     };
     let fs = null;
     try{ if(document.documentElement.requestFullscreen && !document.fullscreenElement) fs = document.documentElement.requestFullscreen(); }catch(e){}
-    if(fs && fs.then){ fs.then(function(){ setTimeout(show, 140); }, show); setTimeout(show, 700); }
-    else show();
+    if(fs && fs.then){ fs.then(function(){ setTimeout(show, 140); pgKeepEsc(true); }, show); setTimeout(show, 700); }
+    else { show(); if(document.fullscreenElement) pgKeepEsc(true); }
   }
   /* the slide's clip that Space starts and stops: the one last played on this slide, else the first */
   function pgShowClipWrap(){
@@ -23311,8 +23312,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       pgShowEl.classList.remove('pg-closing');
       pgShowEl.hidden = true; pgShowEl.innerHTML = '';
       document.documentElement.classList.remove('pg-showing');
+      pgKeepEsc(false);
       try{ if(document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function(){}); }catch(e){}
     }, 300);
+  }
+  /* while presenting full screen, Esc comes to the planner (closing a clip, then Present) instead of dropping out of full screen */
+  function pgKeepEsc(on){
+    try{ const k = navigator.keyboard; if(!k) return; if(on && k.lock) k.lock(['Escape']).catch(function(){}); else if(!on && k.unlock) k.unlock(); }catch(e){}
   }
   /* moving between slides: the old one eases out and the new one eases in from the side you're heading */
   let pgShowT = 0;
