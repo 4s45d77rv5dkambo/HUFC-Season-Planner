@@ -481,6 +481,21 @@ ipcMain.handle('online:call', (e, op, args) => onlineCall(String(op || ''), args
 const VEO_PART = 'persist:hufc-veo';
 let veoJob = null, veoWin = null;
 const veoWanted = u => /^https:\/\/app\.veo\.co\/api\//.test(u) && !/player-tracking|step-events|\/i18n\/|\/-\/t\//.test(u);
+/* Veo's page now loads so much through the window (its video too) that the debugger lets go of an answer before it can
+   be read ("No resource with given identifier"): catch the wanted answers as they arrive instead — read them, then let
+   them through to the page unchanged. Only the page's own answers are read; nothing is sent to Veo by the program. */
+function veoCatch(dbg, pattern, wanted, onBody) {
+  dbg.on('message', (ev, method, p) => {
+    if (method !== 'Fetch.requestPaused') return;
+    const u = p.request && p.request.url || '';
+    const go = () => dbg.sendCommand('Fetch.continueRequest', { requestId: p.requestId }).catch(() => {});
+    if (p.responseStatusCode !== 200 || !wanted(u)) { go(); return; }
+    dbg.sendCommand('Fetch.getResponseBody', { requestId: p.requestId }).then(b => {
+      try { onBody(u, b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body); } catch (e) {}
+    }).catch(() => {}).then(go);
+  });
+  return dbg.sendCommand('Fetch.enable', { patterns: [{ urlPattern: pattern, requestStage: 'Response' }] }).catch(() => {});
+}
 function veoRun(slug, off) {
   const target = 'https://app.veo.co/matches/' + slug + '/#/analysis/';
   return new Promise(resolve => {
@@ -557,8 +572,8 @@ function veoRun(slug, off) {
           const u = p.response && p.response.url || '';
           if (/^https:\/\/app\.veo\.co\/api\/app\/user\/?(\?|$)/.test(u)) userStatus = p.response.status;
           if (/\/analysis\/stats\//.test(u)) { statsAnswered = true; log('veo stats answer', p.response.status); }
-          if (/^https:\/\/app\.veo\.co\/api\//.test(u)) seen[short(u)] = String(p.response.status);
-          if (veoWanted(u)) reqs[p.requestId] = { url: u, status: p.response.status };
+          if (/^https:\/\/app\.veo\.co\/api\//.test(u) && !/ read$/.test(seen[short(u)] || '')) seen[short(u)] = String(p.response.status);
+          if (veoWanted(u) && !got[u]) reqs[p.requestId] = { url: u, status: p.response.status };
         } else if (method === 'Network.loadingFinished') {
           const r = reqs[p.requestId]; if (!r) return; delete reqs[p.requestId];
           if (r.status !== 200) return;
@@ -567,11 +582,16 @@ function veoRun(slug, off) {
             if (t && t.length < 5e6) { try { got[r.url] = JSON.parse(t); } catch (e) { seen[short(r.url)] += ' unreadable'; if (/analysis\/stats/.test(r.url)) log('veo stats answer unreadable', t.length); } }
             else seen[short(r.url)] += t ? ' too big' : ' empty';
             check(); quiet();
-          }).catch(e => { seen[short(r.url)] += ' no body (' + String(e && e.message || '').slice(0, 30) + ')'; });
+          }).catch(e => { if (!got[r.url]) seen[short(r.url)] += ' no body (' + String(e && e.message || '').slice(0, 30) + ')'; });
         }
       } catch (e) {}
     });
     dbg.sendCommand('Network.enable', { maxResourceBufferSize: 10e6, maxTotalBufferSize: 80e6 }).catch(() => {});
+    veoCatch(dbg, 'https://app.veo.co/api/*', veoWanted, (u, t) => {
+      if (finished || got[u] || !t || t.length >= 5e6) return;
+      try { got[u] = JSON.parse(t); seen[short(u)] = '200 read'; } catch (e) { return; }
+      check(); quiet();
+    });
     /* not signed in to Veo (or Veo's sign-in page): show the window so the coach signs in; then back to the match */
     const needSignin = () => {
       if (off) { done({ error: 'signin' }); return; }   /* (in memory: start again in a window the coach can sign in to) */
@@ -692,7 +712,16 @@ function veoTrackRun(slug, ranges) {
       try { w.webContents.setFrameRate(15); } catch (e) {}
       try { w.webContents.setUserAgent(w.webContents.getUserAgent().replace(/\s*Electron\/\S+/i, '').replace(/\s*hufc-season-planner\/\S+/i, '').replace(/\s*HUFC Season Planner\/\S+/i, '')); } catch (e) {}
       try { w.webContents.setAudioMuted(true); } catch (e) {}
-      const dbg = w.webContents.debugger, reqs = {};
+      const dbg = w.webContents.debugger, reqs = {}, caught = {};
+      /* one piece of the ball's and players' path: kept by its times (each piece once) */
+      const trackBody = (u, t) => {
+        if (caught[u]) return;
+        let j = null; try { j = JSON.parse(t); } catch (e) { return; }
+        if (!j || typeof j !== 'object') return;
+        caught[u] = true;
+        Object.keys(j).forEach(k => { const tt = parseFloat(k); if (isFinite(tt) && Array.isArray(j[k])) frames[tt.toFixed(2)] = j[k]; });
+        const st = parseFloat((u.match(/start=([\d.]+)/) || [])[1]); if (isFinite(st)) starts.push(st);
+      };
       try { dbg.attach('1.3'); } catch (e) { try { w.destroy(); } catch (x) {} return null; }
       dbg.on('message', (ev, method, p) => {
         try {
@@ -701,17 +730,15 @@ function veoTrackRun(slug, ranges) {
             if (/\/api\/mes\/v2\/[^/]+\/player-tracking\?start=/.test(u) && p.response.status === 200) reqs[p.requestId] = u;
           } else if (method === 'Network.loadingFinished') {
             const u = reqs[p.requestId]; if (!u) return; delete reqs[p.requestId];
+            if (caught[u]) return;
             dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }).then(b => {
-              const t = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
-              let j = null; try { j = JSON.parse(t); } catch (e) { return; }
-              if (!j || typeof j !== 'object') return;
-              Object.keys(j).forEach(k => { const tt = parseFloat(k); if (isFinite(tt) && Array.isArray(j[k])) frames[tt.toFixed(2)] = j[k]; });
-              const st = parseFloat((u.match(/start=([\d.]+)/) || [])[1]); if (isFinite(st)) starts.push(st);
+              trackBody(u, b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body);
             }).catch(() => {});
           }
         } catch (e) {}
       });
       dbg.sendCommand('Network.enable', { maxResourceBufferSize: 10e6, maxTotalBufferSize: 100e6 }).catch(() => {});
+      veoCatch(dbg, 'https://app.veo.co/api/mes/v2/*', u => /\/player-tracking\?start=/.test(u), (u, t) => trackBody(u, t));
       const js = c => w.isDestroyed() ? Promise.resolve(null) : w.webContents.executeJavaScript(c).catch(() => null);
       w.on('close', () => { if (!finished) done({ error: 'closed' }); });
       w.loadURL(target).catch(() => {});
