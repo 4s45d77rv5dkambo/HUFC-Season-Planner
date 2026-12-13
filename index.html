@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214090718">
+<meta name="hufc-build" content="20261214091553">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16487,6 +16487,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function anGetSave(){
     const inp = document.getElementById('anGetIn'), v = anCleanLink(inp.value);
     if(clean(inp.value) && !v){ showToast('That doesn’t look like a web link'); return; }
+    /* v4.58: Veo's match page pasted for a video downloaded from Veo: the download link stays, and the page is kept for Veo stats */
+    if(v && AN_VEO_RE.test(v) && anM.getLink && /veocdn\.com\//i.test(anM.getLink)){
+      anM.getPage = v; anSave(); anRenderHead(); anRenderVideoState(); document.getElementById('anGetRow').hidden = true;
+      showToast('Saved Veo’s match page · Veo stats now come from it (the video’s download link is kept)');
+      return;
+    }
     anM.getLink = v; anSave(); anRenderHead(); anRenderVideoState();
     showToast(v ? (anLinkTemp(v) ? 'Saved · but this link looks temporary, so it may stop working · for a match you want to keep, use ☁ Put on Drive' : 'Saved · coaches without this video see where to get it') : 'Video link removed');
   }
@@ -21060,6 +21066,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.58', d:'14 Dec 2026', t:'Veo match page', n:['Match video → Video link: pasting the game’s Veo match page (app.veo.co/matches/…) when the video came from a Veo download keeps the download link and uses the match page for Veo stats']},
     {v:'4.57', d:'14 Dec 2026', t:'Calendar stays put', n:['Season calendar: changing something (an opponent, home or away, a session, a day) no longer jumps you down to a later week — it stays on the week you were on']},
     {v:'4.56', d:'14 Dec 2026', t:'Veo maps in one go', n:['Get Veo stats brings in the shot map, pass map and possession map on the first press — the Windows program now opens Veo’s maps as soon as the stats arrive, instead of waiting for the halves (which Veo sometimes sends late), and tries the maps up to three times','If Veo still hasn’t sent something, the planner tries again by itself about a minute later (once) and tells you when the maps are in — no second press needed']},
     {v:'4.55', d:'14 Dec 2026', t:'No gaps', n:['Season calendar and This week: a training or game card no longer leaves a gap under the one above it when the card beside it is taller — each card sits straight under the one before it in its column']},
