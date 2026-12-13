@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213110634">
+<meta name="hufc-build" content="20261213110945">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20879,6 +20879,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.50', d:'13 Dec 2026', t:'Present: animations', n:['No animation buttons in Present — Space (or a tap on the pitch) plays, pauses and carries on','Holding an arrow never skips slides: a sped-up animation or clip that finishes stays there until you let go']},
     {v:'4.49', d:'13 Dec 2026', t:'Hold to speed up or slow down', n:['In Present, the speed buttons are gone: hold → to speed up and ← to slow down — a board’s animation, or a full-screen clip — and it goes back to normal when you let go','A tap on the arrows still moves between slides (in a clip: 2 seconds on or back)']},
     {v:'4.48', d:'13 Dec 2026', t:'Space for animations', n:['In Present, Space starts, pauses and carries on a board’s animation','In a full-screen clip, ← and → skip 2 seconds']},
     {v:'4.47', d:'13 Dec 2026', t:'Present stays full screen', n:['In Present, Esc closes a full-screen clip and you stay full screen (the Windows taskbar no longer comes back) — Esc on a slide closes Present','When a clip has finished, → goes on to the next slide; while it plays, ← and → skip 2 seconds but never past the clip’s end']},
@@ -22695,6 +22696,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(e.key === ' ' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'PageDown'){
       e.preventDefault(); e.stopImmediatePropagation();
       const v = pgVidOpen.querySelector('video'); if(!v) return;
+      if(e.repeat || (pgHold.key && e.key !== ' ')) return;   /* (a held arrow: no slide skipping when the clip ends) */
       const sg = pgVidOpen._seg, a = sg ? sg.from : 0, z = sg ? sg.to : (v.duration || 0);
       const done = v.ended || (z > 0 && v.currentTime >= z - 0.2);
       /* in Present, once the clip has finished: → goes on to the next slide (← back to the slide before) */
@@ -23209,6 +23211,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       document.addEventListener('keydown', function(e){
         if(!pgShowEl || pgShowEl.hidden) return;
         if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+        /* a held arrow key never skips slides: its repeats (and anything while a hold is on) are ignored */
+        if((e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'PageDown' || e.key === 'PageUp') && (e.repeat || pgHold.key)){ e.preventDefault(); return; }
         if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); pgShowClose(); }
         /* Space (or P / K) starts, pauses and carries on the board's animation; with no animation, the slide's clip; otherwise next board */
         else if((e.key === ' ' || e.key === 'k' || e.key === 'K' || e.key === 'p' || e.key === 'P') && PG_PAUSE_ON && pgShowAnim){   /* (Space: start, pause and carry on the animation) */
@@ -23319,7 +23323,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     prevB.addEventListener('click', function(){ anim.stepTo(anim.step() - 1); });
     nextB.addEventListener('click', function(){ anim.stepTo(anim.step() + 1); });
     /* tap the pitch to pause / carry on (once it's playing) */
-    box.addEventListener('click', function(e){ if(PG_PAUSE_ON && anim.playing() && !(e.target.closest && e.target.closest('button'))) toggle(); });
+    box.addEventListener('click', function(e){ if(PG_PAUSE_ON && !(e.target.closest && e.target.closest('button'))) toggle(); });
     box._toggle = function(){ if(!anim.playing()) return false; toggle(); return true; };
     /* Repeat: same setting as the board's Animation bar */
     const rep = h('button', {type:'button', class:'pg-show-loop' + (d.anim.loop ? ' on' : ''), 'aria-pressed':d.anim.loop ? 'true' : 'false', title:'Play over and over until you press Stop',
@@ -23345,7 +23349,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     });
     if(!spd.querySelector('.on')) spd.querySelector('[data-sp="1"]').classList.add('on');
     anim._base = +(d.anim.speed || 1);
-    box._play = h('div', {class:'pg-show-plays'}, btn, prevB, nextB, stopB, stepT, rep);   /* (speed: hold → or ←) */
+    box._play = null;   /* (no buttons in Present: Space or a tap on the pitch plays and pauses; hold → or ← for the speed) */
     return box;
   }
   function pgShowClose(){
