@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214090144">
+<meta name="hufc-build" content="20261214090415">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17412,16 +17412,41 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(anM === m){ anSave(); anMTickSig = ''; anRenderAll(); anTab = 'stats'; anRenderTabs(); }
       else { try{ hufcStore.setItem(key, JSON.stringify(m)); }catch(e){} clubSyncSoon(); }
       setTimeout(function(){ try{ anVeoTrackStart(m, link); }catch(e){} }, 1200);
+      /* Veo's maps (or other parts) not in yet: try again by itself in a minute (once), so there's no second press */
+      if(r.partial || !(m.analysis && m.analysis.veoEv)) setTimeout(function(){ anVeoAgain(m.id, key, link); }, 75000);
       const bits = [];
       if(done.goals || done.shots) bits.push(done.goals + ' goal' + (done.goals === 1 ? '' : 's') + ' and ' + done.shots + ' shot' + (done.shots === 1 ? '' : 's') + ' on the timeline');
       if(done.halves) bits.push('halves marked');
-      showToast('Veo stats added' + (bits.length ? ' · ' + bits.join(' · ') : '') + (r.partial ? ' · some of Veo’s stats weren’t ready, press Veo stats ✓ later to bring in the rest' : ''));
+      const maps = !!(m.analysis && m.analysis.veoEv);
+      if(maps) bits.push('shot, pass and possession maps');
+      showToast('Veo stats added' + (bits.length ? ' · ' + bits.join(' · ') : '') + (!maps || r.partial ? ' · the rest of Veo’s stats weren’t ready yet — the planner tries again by itself in a minute' : ''));
     } else {
       showToast(anVeoErr[r && r.error] || (r && r.ok ? anVeoErr.nothing : anVeoErr.internal));
     }
     if(anM) anRenderVeoBtn();
   }
   document.getElementById('anVeoBtn').addEventListener('click', anVeoGet);
+  /* v4.56: once more, quietly, for what Veo hadn't sent the first time (the maps, the halves) — onto the match as it is now */
+  async function anVeoAgain(id, key, link){
+    const D = window.hufcDesktop;
+    if(!D || !D.veo || anVeoBusy) return;
+    anVeoBusy = id; if(anM && anM.id === id) anRenderVeoBtn();
+    let r = null;
+    try{ r = await D.veo.stats(link); }catch(e){ r = null; }
+    anVeoBusy = null;
+    const open = anM && anM.id === id;
+    let m = open ? anM : null;
+    if(!m){ try{ m = JSON.parse(hufcStore.getItem(key) || 'null'); }catch(e){ m = null; } }
+    if(m && r && r.ok && r.data){
+      const had = !!(m.analysis && m.analysis.veoEv);
+      if(anVeoApply(m, r.data, link)){
+        if(open){ anSave(); anMTickSig = ''; anRenderAll(); }
+        else { try{ hufcStore.setItem(key, JSON.stringify(m)); }catch(e){} clubSyncSoon(); }
+        if(!had && m.analysis.veoEv) showToast('Veo’s shot, pass and possession maps are in' + (open ? '' : ' · ' + (clean(m.title) || 'the match video')));
+      }
+    }
+    if(anM) anRenderVeoBtn();
+  }
   /* the Stats tab: Veo's numbers first, then the coach's own tags (returns whether anything was shown) */
   /* Veo's numbers, made easy to read: the score, and one bar per stat (us against them) in groups */
   const AN_VEO_GROUPS = [
@@ -18079,7 +18104,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(anMapsTop !== anVeoHalf){ anMapsTop = anVeoHalf; anPmHalf = null; anPoHalf = null; }
     if(!E){
       const D = window.hufcDesktop;
-      if(a.veo && D && D.veo && anCanEdit()) wrap.appendChild(h('p', {class:'an-veo-hint', text:'Press Veo stats ✓ (top right) once more to add the shot map, pass map and possession map.'}));
+      if(a.veo && D && D.veo && anCanEdit()) wrap.appendChild(h('p', {class:'an-veo-hint', text:anVeoBusy ? 'Getting Veo’s shot map, pass map and possession map…' : 'Veo hadn’t sent this game’s shot map, pass map and possession map yet · press Veo stats ✓ (top right) to try again.'}));
       return;
     }
     /* the ends weren't worked out yet, but the ball's path is on this computer: work them out now */
@@ -21035,6 +21060,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.56', d:'14 Dec 2026', t:'Veo maps in one go', n:['Get Veo stats brings in the shot map, pass map and possession map on the first press — the Windows program now opens Veo’s maps as soon as the stats arrive, instead of waiting for the halves (which Veo sometimes sends late), and tries the maps up to three times','If Veo still hasn’t sent something, the planner tries again by itself about a minute later (once) and tells you when the maps are in — no second press needed']},
     {v:'4.55', d:'14 Dec 2026', t:'No gaps', n:['Season calendar and This week: a training or game card no longer leaves a gap under the one above it when the card beside it is taller — each card sits straight under the one before it in its column']},
     {v:'4.54', d:'13 Dec 2026', t:'Results page', n:['Results has its own page, under Matchday in the menu (with a trophy) — it’s no longer a tab in Player stats & Game time']},
     {v:'4.53', d:'13 Dec 2026', t:'Modified', n:['A new status for players coming back from injury: Modified. Tap a player’s status (Attendance, Squads → Players or a lineup) and pick Modified, then write what they can do (e.g. no contact · 50% · max 45 min) and, if you know it, the day they’re back to full training','A modified player still counts as available — they can be ticked at sessions and picked in lineups without a warning — but they carry a blue Modified tag with your note in Attendance, Training groups, Matchday squads, Squads and the lineup’s squad list','The session’s attendance link shows how many are modified (e.g. 14 here · 1 out · 2 modified)','The tag comes off by itself on the day you set for full training']},

@@ -518,15 +518,25 @@ function veoRun(slug, off) {
         await new Promise(r => setTimeout(r, 1800));
       }
     };
+    /* the maps open as soon as Veo's stats are in (not waiting for the halves, which Veo sometimes sends late or not at all);
+       no match events after opening them: open them again (twice at most), then settle for what came */
+    let mapsTries = 0;
+    const evIn = () => has(/match-events/);
+    const afterMaps = () => {
+      if (finished) return;
+      if (!evIn() && mapsTries < 2) { mapsTries++; setTimeout(() => { if (!finished) openMaps().then(afterMaps); }, 3000); return; }
+      log('veo maps', evIn() ? 'in' : 'not sent', 'after', mapsTries + 1, 'go' + (mapsTries ? 'es' : ''));
+      finishSoon(complete() ? 3500 : 6000);
+    };
     const check = () => {
-      if (!complete()) return;
-      if (!mapsOpened) { mapsOpened = true; clearTimeout(settleT); settleT = setTimeout(() => {}, 60000); openMaps().then(() => finishSoon(3500)); return; }
+      if (!has(/\/analysis\/stats\//)) return;
+      if (!mapsOpened) { mapsOpened = true; clearTimeout(settleT); settleT = setTimeout(() => {}, 60000); openMaps().then(afterMaps); return; }
     };
     /* Veo's page loaded and went quiet without its Analytics panel: open it (as a coach would), then settle for what came */
     const quiet = () => {
       clearTimeout(quietT);
       quietT = setTimeout(async () => {
-        if (finished || signin || complete()) return;
+        if (finished || signin || complete() || mapsOpened) return;   /* (the maps being opened: they decide when it's done) */
         if (nudged < 2) {
           nudged++;
           try { await w.webContents.executeJavaScript('(() => { const els = [...document.querySelectorAll("button, a, [role=tab], [role=button]")]; const b = els.find(e => /analytics|stats/i.test((e.getAttribute("aria-label") || "") + " " + (e.title || "") + " " + (e.textContent || "").trim().slice(0, 40))); if (b) { b.click(); return true; } return false; })()'); } catch (e) {}
