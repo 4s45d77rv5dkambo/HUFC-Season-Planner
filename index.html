@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213193522">
+<meta name="hufc-build" content="20261213201805">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2964,6 +2964,16 @@ button.av-chip:hover{border-color:var(--black);}
 .av-chip.av-inj::before{content:'+'; font-weight:800; font-size:14px;}
 .av-chip.av-out{background:#fff3e2; border-color:#f0c48a; color:#9a5300;}
 .av-chip.av-out::before{content:'✕'; font-size:10px;}
+.av-chip.av-mod{background:#e9f1fc; border-color:#9fc0ea; color:#1d5fa8;}
+.av-chip.av-mod::before{content:''; width:8px; height:8px; border-radius:50%; background:linear-gradient(90deg, currentColor 50%, transparent 50%); box-shadow:inset 0 0 0 1.4px currentColor;}
+.av-chip.av-mod-dot::before{display:none;}
+.av-chip.av-mod-dot{font-weight:800; padding:0 7px;}
+.att-note.att-mod{color:#1d5fa8;}
+.att-link-out.att-link-mod{background:#1d6fc4; color:#fff;}
+.av-seg.av-seg4{grid-template-columns:repeat(4, 1fr);}
+@media (max-width:480px){ .av-seg.av-seg4{grid-template-columns:repeat(2, 1fr);} }
+.av-seg button.av-mod.on{background:#1d6fc4; border-color:#1d6fc4; color:#fff;}
+.av-mod-sub[hidden]{display:none;}
 span.av-chip{cursor:default;}
 
 /* the change-status window */
@@ -14960,11 +14970,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         }
         return el;
       };
-      const out = clean(p.name) ? avOf(team, p.name) : null;
+      const out = clean(p.name) ? avOf(team, p.name) : null, modP = !out && clean(p.name) ? avModOf(team, p.name) : null;
       const tr = h('tr', {class:(first[p.id] ? 'on-pitch' : '') + (out ? ' av-row-out' : ''), 'data-id':p.id});
       tb.appendChild(tr); tr.append(
         h('td', {class:'lu-c-num'}, inp('num', '', '#', 'Shirt number')),
-        h('td', null, h('div', {class:'lu-name-cell'}, inp('name', '', 'Player ' + (i + 1), 'Player name'), out ? avChip(team, p.name) : null, h('span', {class:'lu-ev', 'data-ev':p.id, html:luEvHtml(p)}))),
+        h('td', null, h('div', {class:'lu-name-cell'}, inp('name', '', 'Player ' + (i + 1), 'Player name'), out || modP ? avChip(team, p.name) : null, h('span', {class:'lu-ev', 'data-ev':p.id, html:luEvHtml(p)}))),
         h('td', {class:'lu-c-pos'}, inp('pos', '', 'Pos', 'Position')),
         h('td', {class:'lu-c-min', 'data-min':p.id, text:String(luMinutes(p.id))}),
         h('td', {class:'lu-c-pct ' + gtBand(luPct(p.id)), 'data-pct':p.id, text:luPct(p.id) + '%'}),
@@ -21019,6 +21029,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.53', d:'13 Dec 2026', t:'Modified', n:['A new status for players coming back from injury: Modified. Tap a player’s status (Attendance, Squads → Players or a lineup) and pick Modified, then write what they can do (e.g. no contact · 50% · max 45 min) and, if you know it, the day they’re back to full training','A modified player still counts as available — they can be ticked at sessions and picked in lineups without a warning — but they carry a blue Modified tag with your note in Attendance, Training groups, Matchday squads, Squads and the lineup’s squad list','The session’s attendance link shows how many are modified (e.g. 14 here · 1 out · 2 modified)','The tag comes off by itself on the day you set for full training']},
     {v:'4.52', d:'13 Dec 2026', t:'Results', n:['Player stats & Game time has a new Results tab (it opens first): every game the team has a lineup for, newest first — the date and kick-off, the opponent, home or away, W / D / L, the score, our scorers and player of the match, with buttons to open the game’s lineup and match video','Along the top: the team’s record (won, drawn, lost), goals for and against, clean sheets, top scorer and the last five results','Games still to come are listed at the top in grey (the next one is marked), and a game played without a score has + Add score','When a team has played in more than one competition, buttons pick just the league, cup or friendlies','It all comes from the lineups — the score beside the title, the goals marked on the pitch and the MOTM in the post-match review — so there’s nothing extra to type']},
     {v:'4.51', d:'13 Dec 2026', t:'Fix', n:['Fixed: in Squads → Matchday squads, “Take out of the squad” was greyed out, so a player couldn’t be taken out','And the cause is fixed everywhere: no other button can be greyed out by the same mistake']},
     {v:'4.50', d:'13 Dec 2026', t:'Present: animations', n:['No animation buttons in Present — Space (or a tap on the pitch) plays, pauses and carries on','Holding an arrow never skips slides: a sped-up animation or clip that finishes stays there until you let go']},
@@ -25280,6 +25291,19 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     inj:{label:'Injured', short:'Injured', cls:'av-inj'},
     out:{label:'Unavailable', short:'Unavailable', cls:'av-out'}
   };
+  /* v4.53: Modified — back from injury and training, but on a modified load (still available: ticked here, picked, not warned about) */
+  const AV_MOD = {mod:{label:'Modified', short:'Modified', cls:'av-mod'}};
+  const AV_ALL = Object.assign({}, AV_ST, AV_MOD);
+  function avModOf(team, name){
+    if(!AV_ON) return null;
+    const k = gtKey(name); if(!k) return null;
+    const a = avMap(team)[k];
+    if(!a || a.st !== 'mod') return null;
+    if(a.back && a.back <= avToday()) return null;
+    return a;
+  }
+  /* any status to show (out or modified) */
+  function avShowOf(team, name){ return avOf(team, name) || avModOf(team, name); }
   function avToday(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function avFmt(iso){ const p = String(iso || '').split('-'); if(p.length !== 3) return ''; const d = new Date(+p[0], +p[1] - 1, +p[2], 12); return isNaN(d) ? '' : d.toLocaleDateString('en-AU', {weekday:'short', day:'numeric', month:'short'}); }
   function avMap(team){ const sq = sqForOwn(team || ''); return (sq && sq.avail) || {}; }
@@ -25294,7 +25318,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function avText(a, long){
     if(!a) return 'Available';
-    return AV_ST[a.st].label + (long && clean(a.note) ? ' — ' + clean(a.note) : '') + (a.back ? (long ? ' · back ' : ', back ') + avFmt(a.back) : '');
+    const bk = a.st === 'mod' ? (long ? ' · full training from ' : ', full training from ') : (long ? ' · back ' : ', back ');
+    return AV_ALL[a.st].label + (long && clean(a.note) ? ' — ' + clean(a.note) : '') + (a.back ? bk + avFmt(a.back) : '');
   }
   /* save a player's status (null = available) — into the team's saved squad, adding the player if they aren't in it */
   function avSet(team, name, a){
@@ -25304,7 +25329,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(!players.some(function(r){ return gtKey(r.name) === k; })) players.push({name:clean(name), num:'', pos:''});
     if(!sq || !canEdit(sq) || sq.virtual || players.length !== sq.players.length) sq = sqStore(team, players);
     const av = Object.assign({}, sq.avail || {});
-    if(a && AV_ST[a.st]){ const o = {st:a.st}; if(clean(a.note)) o.note = clean(a.note); if(a.back) o.back = a.back; av[k] = o; } else delete av[k];
+    if(a && AV_ALL[a.st]){ const o = {st:a.st}; if(clean(a.note)) o.note = clean(a.note); if(a.back) o.back = a.back; av[k] = o; } else delete av[k];
     sq.avail = av; sq.savedAt = Date.now(); delete sq.virtual;
     try{ hufcStore.setItem(SQ_PREFIX + sq.id, JSON.stringify(sq)); }catch(e){}
     try{ sqBust(); }catch(e){}
@@ -25320,23 +25345,34 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* the little status button on a player's row: tap to change */
   function avChip(team, name, after){
-    const a = avOf(team, name);
-    const b = h('button', {type:'button', class:'av-chip ' + (a ? AV_ST[a.st].cls : 'av-ok'), title:avText(a, true) + ' · tap to change', 'aria-label':clean(name) + ': ' + avText(a, true) + '. Change',
-      text:a ? AV_ST[a.st].short : 'Available'});
+    const a = avShowOf(team, name);
+    const b = h('button', {type:'button', class:'av-chip ' + (a ? AV_ALL[a.st].cls : 'av-ok'), title:avText(a, true) + ' · tap to change', 'aria-label':clean(name) + ': ' + avText(a, true) + '. Change',
+      text:a ? AV_ALL[a.st].short : 'Available'});
     b.addEventListener('click', function(e){ e.stopPropagation(); if(!clean(name)) return; avEdit(team, name, after); });
     return b;
   }
   /* change one player's status */
   function avEdit(team, name, after){
-    const cur = avOf(team, name) || {};
+    const cur = avShowOf(team, name) || {};
     let st = cur.st || '';
-    const seg = h('div', {class:'av-seg', role:'radiogroup', 'aria-label':'Status'});
-    const opts = [['', 'Available', 'av-ok'], ['inj', 'Injured', 'av-inj'], ['out', 'Unavailable', 'av-out']];
+    const seg = h('div', {class:'av-seg av-seg4', role:'radiogroup', 'aria-label':'Status'});
+    const opts = [['', 'Available', 'av-ok'], ['mod', 'Modified', 'av-mod'], ['inj', 'Injured', 'av-inj'], ['out', 'Unavailable', 'av-out']];
     const more = h('div', {class:'av-more'});
     const note = h('input', {type:'text', class:'set-input', value:cur.note || '', placeholder:'e.g. hamstring · school camp · holiday', 'aria-label':'Note'});
     const back = h('input', {type:'date', class:'set-input', value:cur.back || '', min:avToday(), 'aria-label':'Back on'});
-    more.append(seField('Note', note), seField('Back on', back, 'Leave blank if you don’t know yet. From this day they show as available again.'));
-    const paint = function(){ seg.querySelectorAll('button').forEach(function(b){ const on = b.dataset.v === st; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); more.hidden = !st; };
+    const fNote = seField('Note', note), fBack = seField('Back on', back, 'Leave blank if you don’t know yet. From this day they show as available again.');
+    more.append(fNote, fBack);
+    const modSub = h('p', {class:'set-sub av-mod-sub', text:'Back from injury and training, but not at full load. They still count as available — tick them at sessions and pick them in lineups — with a Modified tag and your note on what they can do.'});
+    more.prepend(modSub);
+    const paint = function(){
+      seg.querySelectorAll('button').forEach(function(b){ const on = b.dataset.v === st; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); }); more.hidden = !st;
+      const m = st === 'mod'; modSub.hidden = !m;
+      note.placeholder = m ? 'e.g. no contact · 50% · max 45 min · no shooting' : 'e.g. hamstring · school camp · holiday';
+      const l1 = fNote.querySelector('.se-field-l'), l2 = fBack.querySelector('.se-field-l'), hint = fBack.querySelector('.se-field-help');
+      if(l1) l1.textContent = m ? 'What they can do' : 'Note';
+      if(l2) l2.textContent = m ? 'Full training from' : 'Back on';
+      if(hint) hint.textContent = m ? 'Leave blank if you don’t know yet. From this day the Modified tag comes off.' : 'Leave blank if you don’t know yet. From this day they show as available again.';
+    };
     opts.forEach(function(o){ seg.appendChild(h('button', {type:'button', role:'radio', class:o[2], 'data-v':o[0], text:o[1], onclick:function(){ st = o[0]; paint(); if(st) note.focus(); }})); });
     paint();
     const body = h('div', {class:'se-form-body av-form'}, seg, more);
@@ -25346,7 +25382,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('button', {type:'button', class:'btn btn-primary', text:'Save', onclick:function(){
           avSet(team, name, st ? {st:st, note:note.value, back:back.value} : null);
           close();
-          showToast(clean(name) + (st ? ' is ' + avText({st:st, back:back.value}).toLowerCase().replace(', back', ' — back') : ' is available again'));
+          showToast(clean(name) + (st === 'mod' ? ' is on modified training' + (back.value ? ' — full training from ' + avFmt(back.value) : '') : st ? ' is ' + avText({st:st, back:back.value}).toLowerCase().replace(', back', ' — back') : ' is available again'));
           if(after) after();
         }})];
     }, true);
@@ -25409,14 +25445,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const tot = multi ? attTotal(x) : null;
     const at = multi ? (tot.total ? tot : null) : (rec && rec.here.length ? rec : null), n = multi ? tot.total : (at ? at.here.length : 0);
     let out = 0;
-    (multi ? teams : [team0]).forEach(function(team){ const sq = sqFor(team); out += sq ? sq.players.filter(function(r){ return avOf(team, r.name); }).length : 0; });
+    let mods = 0;
+    (multi ? teams : [team0]).forEach(function(team){ const sq = sqFor(team); out += sq ? sq.players.filter(function(r){ return avOf(team, r.name); }).length : 0; mods += sq ? sq.players.filter(function(r){ return avModOf(team, r.name); }).length : 0; });
     const by = multi && at ? tot.per.map(function(p){ return attShort(p.team) + ' ' + (p.taken ? p.n : '–'); }).join(' · ') : '';
     b.classList.toggle('on', !!at);
     b.innerHTML = '';
     b.append(h('span', {class:'att-link-main'}, h('span', {class:'att-link-i', 'aria-hidden':'true', text:'✓'}),
       h('span', {text:at ? n + ' here' : 'Take attendance'})),
       by ? h('span', {class:'att-link-by', text:by}) : null,
-      out ? h('span', {class:'att-link-out', text:out + ' out'}) : null);
+      out ? h('span', {class:'att-link-out', text:out + ' out'}) : null,
+      mods ? h('span', {class:'att-link-out att-link-mod', text:mods + ' modified'}) : null);
     b.title = at ? n + (n === 1 ? ' player' : ' players') + ' at this session' + (by ? ' (' + by + ')' : '') + (out ? ' · ' + out + ' injured or unavailable' : '') + ' · tap to change' : 'Attendance: tick off who turned up, and who’s injured or unavailable';
     try{ renderTgNote(); }catch(e){}
   }
@@ -25502,20 +25540,20 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       ps.forEach(function(r){
         const k0 = gtKey(r.name), jn = tgIn(k0), aw = tgAway(k0);
         const own = jn ? jn.from : team;   /* (a player joining from another squad: their status lives with their own squad) */
-        const k = k0, a = avOf(own, r.name);
+        const k = k0, a = avOf(own, r.name), md = a ? null : avModOf(own, r.name), sh = a || md;
         const cb = h('input', {type:'checkbox', 'aria-label':clean(r.name) + ' is here', disabled:ro});
         cb.checked = !!here[k];
         cb.addEventListener('change', function(){ if(cb.checked) here[k] = clean(r.name); else delete here[k]; row.classList.toggle('is-here', cb.checked); paintCount(); });
         const seen = hist.total ? hist.of(r.name) : 0;
-        const row = h('label', {class:'att-row' + (here[k] ? ' is-here' : '') + (a || aw ? ' is-out' : '')},
+        const row = h('label', {class:'att-row' + (here[k] ? ' is-here' : '') + (a || aw ? ' is-out' : '') + (md ? ' is-mod' : '')},
           cb,
           h('span', {class:'att-num', text:clean(r.num) || ''}),
           h('span', {class:'att-name'}, h('span', {class:'att-nm', text:clean(r.name)}),
-            a && (clean(a.note) || a.back) ? h('span', {class:'att-note', text:[clean(a.note), a.back ? 'back ' + avFmt(a.back) : ''].filter(Boolean).join(' · ')}) : null,
+            sh && (clean(sh.note) || sh.back) ? h('span', {class:'att-note' + (md ? ' att-mod' : ''), text:[clean(sh.note), sh.back ? (md ? 'full training from ' : 'back ') + avFmt(sh.back) : ''].filter(Boolean).join(' · ')}) : null,
             jn ? h('span', {class:'att-note att-tg-in att-tg-' + jn.dir, text:(jn.dir === 'up' ? '↑ Training up from ' : '↓ Training down from ') + jn.from}) : null,
             aw ? h('span', {class:'att-note', text:aw.to ? 'Training with ' + aw.to + ' today' : 'Not training today'}) : null),
 
-          ro ? h('span', {class:'av-chip ' + (a ? AV_ST[a.st].cls : 'av-ok'), text:a ? AV_ST[a.st].short : 'Available'}) : avChip(own, r.name, render));
+          ro ? h('span', {class:'av-chip ' + (sh ? AV_ALL[sh.st].cls : 'av-ok'), text:sh ? AV_ALL[sh.st].short : 'Available'}) : avChip(own, r.name, render));
         list.appendChild(row);
       });
       paintCount();
@@ -25538,7 +25576,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('button', {type:'button', class:'text-btn', text:'Clear', onclick:function(){ Object.keys(here).forEach(function(k){ delete here[k]; }); render(); }}));
     body.append(
       opts ? h('p', {class:'set-sub att-day', text:team + ' · ' + avFmt(day) + ' — the same attendance as a ' + team + ' session that day, so it’s only counted once.'}) : null,
-      h('p', {class:'set-sub', text:'Tick who turned up. Tap a player’s status to mark them injured or unavailable — it shows on every session, lineup and pre-game for ' + (teams.length > 1 ? 'that team' : team) + ' until they’re back.'}),
+      h('p', {class:'set-sub', text:'Tick who turned up. Tap a player’s status to mark them modified (back from injury, on a lighter load), injured or unavailable — it shows on every session, lineup and pre-game for ' + (teams.length > 1 ? 'that team' : team) + ' until they’re back.'}),
       head, tools, list, ro ? null : h('div', {class:'att-add'}, addIn, addBtn));
     render();
     seForm(opts ? 'Attendance · ' + team : 'Attendance', body, function(close){
@@ -25792,7 +25830,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         const ts = inSq[k] || [team], o = (club.players || {})[k];
         const home = ts.length < 2 ? team : (o && o.squad && tgRank(o.squad) !== -1 ? o.squad : tgHomeOf(k, ts));
         if(home !== team) return;   /* (their own team's squad gives their details) */
-        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name)});
+        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name), mod:avModOf(team, r.name)});
       });
     });
     /* (anyone whose own team is set to one that hasn't got them in its saved squad: from the first squad that has them) */
@@ -25800,7 +25838,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const sq = sqForOwn(team); if(!sq) return;
       sq.players.forEach(function(r){
         const k = gtKey(r.name); if(!k || out.has(k)) return;
-        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name)});
+        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name), mod:avModOf(team, r.name)});
       });
     });
     Object.keys(club.players || {}).forEach(function(k){
@@ -26018,7 +26056,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('span', {class:'tg-meta'}, p.pos ? h('span', {class:'tg-pos', text:p.pos.toUpperCase()}) : '',
           dir ? h('span', {class:'tg-tag tg-tag-' + dir, title:p.squad + ' player training ' + dir, text:(dir === 'up' ? '↑ ' : '↓ ') + p.squad}) : g === TG_OFF ? h('span', {class:'tg-tag', text:p.squad}) : '',
           p.usual && p.usual !== p.squad && g === p.usual ? h('span', {class:'tg-usual', title:'Usually trains with ' + p.usual, text:'weekly'}) : '')),
-      p.av ? h('span', {class:'av-chip ' + AV_ST[p.av.st].cls, title:avText(p.av, true), text:p.av.st === 'inj' ? '+' : '✕'}) : '');
+      p.av ? h('span', {class:'av-chip ' + AV_ST[p.av.st].cls, title:avText(p.av, true), text:p.av.st === 'inj' ? '+' : '✕'}) : p.mod ? h('span', {class:'av-chip av-mod av-mod-dot', title:avText(p.mod, true), text:'M'}) : '');
     if(edit){
       card.addEventListener('dragstart', function(e){ tgDrag = p.key; card.classList.add('tg-dragging'); try{ e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move'; }catch(_){} });
       card.addEventListener('dragend', function(){ tgDrag = null; card.classList.remove('tg-dragging'); });
@@ -26287,7 +26325,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('td', {class:'tg-c-first'},
           canFix ? h('button', {type:'button', class:'icon-btn tg-edit', title:'Change ' + p.name + '’s details', 'aria-label':'Change ' + p.name, text:'✎', onclick:function(){ tgEditing = p.key; tgRender(); const i = tgPage.querySelector('.tg-edrow .tg-f-first'); if(i){ i.focus(); i.select(); } }}) : h('span', {class:'tg-edit-sp', 'aria-hidden':'true'}),
           h('span', {class:'tg-nm', text:nm[0]})),
-        h('td', {class:'tg-c-last'}, h('span', {class:'tg-nm', text:nm[1]}), p.av ? h('span', {class:'av-chip ' + AV_ST[p.av.st].cls, title:avText(p.av, true), text:AV_ST[p.av.st].short}) : ''),
+        h('td', {class:'tg-c-last'}, h('span', {class:'tg-nm', text:nm[1]}), p.av ? h('span', {class:'av-chip ' + AV_ST[p.av.st].cls, title:avText(p.av, true), text:AV_ST[p.av.st].short}) : p.mod ? h('span', {class:'av-chip av-mod', title:avText(p.mod, true), text:'Modified'}) : ''),
         h('td', {class:'tg-c-pos', text:p.pos ? p.pos.toUpperCase() : '—'}),
         h('td', {class:'tg-c-foot', text:tgFootName(p.foot) || '—'}),
         h('td', {class:'tg-c-no', text:p.num || '—'}),
@@ -26585,7 +26623,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('span', {class:'tg-name'}, h('span', {class:'tg-nm', text:gtShowName(p.name)}),
         h('span', {class:'tg-meta'}, p.pos ? h('span', {class:'tg-pos', text:String(p.pos).toUpperCase()}) : '',
           dir ? h('span', {class:'tg-tag tg-tag-' + dir, title:p.squad + ' player playing ' + dir, text:(dir === 'up' ? '↑ ' : '↓ ') + p.squad}) : '')),
-      p.av ? h('span', {class:'av-chip ' + AV_ST[p.av.st].cls, title:avText(p.av, true), text:p.av.st === 'inj' ? '+' : '✕'}) : '');
+      p.av ? h('span', {class:'av-chip ' + AV_ST[p.av.st].cls, title:avText(p.av, true), text:p.av.st === 'inj' ? '+' : '✕'}) : p.mod ? h('span', {class:'av-chip av-mod av-mod-dot', title:avText(p.mod, true), text:'M'}) : '');
     if(can){
       card.addEventListener('dragstart', function(e){ tgDrag = {md:true, key:p.key, from:g}; card.classList.add('tg-dragging'); try{ e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move'; }catch(_){} });
       card.addEventListener('dragend', function(){ tgDrag = null; card.classList.remove('tg-dragging'); });
