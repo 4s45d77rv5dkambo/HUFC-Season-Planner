@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213183450">
+<meta name="hufc-build" content="20261213193522">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1820,6 +1820,60 @@ html.view-home #home{display:grid; grid-template-columns:248px minmax(0, 1fr); a
   border-bottom:3px solid transparent; margin-bottom:-1px; cursor:pointer;}
 .gt-tab.on{color:var(--black); border-bottom-color:var(--yellow);}
 .gt-leaders{display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; margin-bottom:12px;}
+/* v4.52: the Results tab */
+#gtModal.gt-on-results .gt-top, #gtModal.gt-on-results .gt-table-wrap, #gtModal.gt-on-results #gtSort{display:none !important;}
+.gt-res-sum{display:grid; grid-template-columns:1.3fr 1fr 1fr 1.2fr 1.3fr; gap:10px; margin-bottom:12px;}
+.gt-res-card{background:var(--white); border:1px solid var(--line); padding:11px 14px; min-width:0;}
+.gt-res-k{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; letter-spacing:.07em; text-transform:uppercase; color:var(--grey);}
+.gt-res-v{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:30px; line-height:1.1; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.gt-res-v small{font-family:'Barlow', sans-serif; font-weight:600; font-size:14px; color:var(--grey); margin-left:5px;}
+.gt-res-v.gt-res-name{font-size:23px; margin-top:6px;}
+.gt-res-wdl{display:flex; gap:16px; align-items:baseline;}
+.gt-res-wdl span{font-size:12px; color:var(--grey); margin-left:3px;}
+.gt-res-form{display:flex; gap:5px; margin-top:8px; flex-wrap:wrap;}
+.gt-res-chip{display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; border-radius:4px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px; color:#fff; flex:none;}
+.gt-res-chip.W{background:#1b7f3a;} .gt-res-chip.D{background:#8e9399;} .gt-res-chip.L{background:#b3261e;}
+.gt-res-filters{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:2px 0 10px;}
+.gt-res-pill{border:1px solid #cfd0cc; border-radius:999px; padding:5px 13px; font:600 13px 'Barlow', sans-serif; background:var(--white); color:var(--ink); cursor:pointer;}
+.gt-res-pill.on{background:var(--black); color:#fff; border-color:var(--black);}
+.gt-res-table{width:100%; border-collapse:collapse; background:var(--white); font-size:14px;}
+.gt-res-table th{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; letter-spacing:.07em; text-transform:uppercase; text-align:left; padding:9px 10px; border-bottom:2px solid var(--black);}
+.gt-res-table td{padding:11px 10px; border-bottom:1px solid var(--line); vertical-align:middle;}
+.gt-res-table tbody tr{cursor:pointer;}
+.gt-res-table tbody tr:hover td{background:var(--paper);}
+.gt-res-date{width:104px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:15px; white-space:nowrap;}
+.gt-res-date small, .gt-res-opp small{display:block; font-family:'Barlow', sans-serif; font-weight:500; font-size:12px; color:var(--muted);}
+.gt-res-opp{font-weight:600; font-size:15px;}
+.gt-res-ha{width:40px;} .gt-res-ha span{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; border:1px solid #cfd0cc; border-radius:3px; padding:2px 6px; color:var(--grey);}
+.gt-res-r{width:40px;}
+.gt-res-score{width:120px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:24px; white-space:nowrap;}
+.gt-res-score small{font-family:'Barlow', sans-serif; font-weight:600; font-size:12px; color:var(--muted); margin-left:6px;}
+.gt-res-tbc{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:13px; letter-spacing:.06em; color:#8e9399; border:1px dashed #cfd0cc; padding:3px 8px; border-radius:4px; white-space:nowrap;}
+.gt-res-sc{font-size:13px; line-height:1.45; color:var(--ink);}
+.gt-res-motm{white-space:nowrap; font-size:13px;}
+.gt-res-motm .gt-shirt{margin-right:6px;}
+.gt-res-go{width:1%; white-space:nowrap; text-align:right;}
+.gt-res-btn{white-space:nowrap; border:1px solid #cfd0cc; border-radius:5px; padding:4px 9px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; letter-spacing:.05em; text-transform:uppercase; background:var(--white); color:var(--ink); cursor:pointer; margin-left:6px;}
+.gt-res-btn:hover{border-color:var(--black);}
+.gt-res-btn.add{background:var(--yellow); border-color:var(--yellow); color:var(--black);}
+.gt-res-table tr.gt-res-up td{color:var(--muted);}
+.gt-res-table tr.gt-res-up .gt-res-opp, .gt-res-table tr.gt-res-up .gt-res-date{color:var(--muted);}
+.gt-res-empty{padding:22px 12px; color:var(--muted); text-align:center; background:var(--white);}
+@media (max-width:900px){
+  .gt-res-sum{grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px;}
+  .gt-res-sum .gt-res-card:first-child{grid-column:1 / -1;}
+  .gt-res-v{font-size:26px;}
+  .gt-res-table .gt-res-sc, .gt-res-table .gt-res-motm, .gt-res-table th.gt-res-sc, .gt-res-table th.gt-res-motm{display:none;}
+  .gt-res-table td, .gt-res-table th{padding:9px 5px;}
+  .gt-res-date{width:auto;}
+  .gt-res-score{width:auto; font-size:21px;}
+  .gt-res-score small{display:block; margin-left:0;}
+}
+@media (max-width:560px){
+  .gt-res-ha, .gt-res-table th.gt-res-ha{display:none;}
+  .gt-res-btn{margin:2px 0 2px 4px; padding:4px 7px;}
+  .gt-res-go > *{display:block; margin:3px 0 3px auto;}
+}
 .gt-leaders[hidden]{display:none;}
 .gt-lead{display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:10px; background:var(--black); color:#fff; min-width:0;}
 .gt-lead-ico{flex:none; width:34px; height:34px; border-radius:50%; background:#ffffff; display:flex; align-items:center; justify-content:center;}
@@ -5321,11 +5375,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       
     </div>
     <div class="gt-tabs" role="tablist" aria-label="What to show">
+      <button type="button" class="gt-tab" role="tab" data-tab="results" aria-selected="false">Results</button>
       <button type="button" class="gt-tab on" role="tab" data-tab="time" aria-selected="true">Game time</button>
       <button type="button" class="gt-tab" role="tab" data-tab="stats" aria-selected="false">Goals, assists &amp; cards</button>
       <button type="button" class="gt-tab" role="tab" data-tab="train" aria-selected="false">Training attendance</button>
     </div>
     <div class="gt-body">
+      <div class="gt-res" id="gtResults" hidden></div>
       <div class="gt-leaders" id="gtLeaders" hidden></div>
       <div class="gt-top">
         <span class="gt-summary" id="gtSummary"></span>
@@ -15575,6 +15631,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     gtSortBy[gtTab] = sortSel.value;
     document.getElementById('gtTable').classList.remove('gt-train');
+    gtModal.classList.toggle('gt-on-results', gtTab === 'results');
+    document.getElementById('gtResults').hidden = gtTab !== 'results';
+    if(gtTab === 'results'){ gtRenderResults(gtGroupNow); return; }
     if(gtTab === 'train'){ attRenderTraining(gtGroupNow, sortSel.value); return; }
     const res = gtCompute(gtGroupNow, false);
     if(stats){ gtRenderStats(res, sortSel.value); return; }
@@ -15611,8 +15670,88 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* ---- the Goals, assists & cards tab ---- */
   const GT_NOTE_TIME = document.getElementById('gtNote').innerHTML;
   const GT_NOTE_STATS = 'Goals, assists, penalty saves and cards come from each matchday lineup — tap a player’s shirt on the pitch to add them. Each team is counted on its own, and within a team players are matched by name.';
-  let gtTab = 'time';
-  const gtSortBy = {time:'low', stats:'goals', train:'low'};
+  let gtTab = 'results';
+  const gtSortBy = {time:'low', stats:'goals', train:'low', results:''};
+  /* ---- v4.52: the Results tab — every game the team has a lineup for, newest first ---- */
+  let gtResFilter = '';
+  function gtResComp(L){ return clean(L.meta && L.meta.competition).replace(/\s*·\s*(U\d{2}|Seniors?|Reserves?)\s*$/i, '').trim(); }
+  function gtRenderResults(group){
+    const box = document.getElementById('gtResults'); box.innerHTML = '';
+    document.getElementById('gtLeaders').hidden = true;
+    const todayIso = (function(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+    let games = luList().filter(function(x){ return gtTeam(x.lu) === group; }).map(function(x){
+      const L = x.lu, iso = luDateToIso(clean(L.meta && L.meta.date)), r = L.result || {};
+      const us = clean(r.us), them = clean(r.them), scored = us !== '' && them !== '' && !isNaN(+us) && !isNaN(+them);
+      const res = scored ? (+us > +them ? 'W' : (+us < +them ? 'L' : 'D')) : '';
+      const goals = {}, order = [];
+      (L.squad || []).forEach(function(p){ const g = Math.max(0, parseInt(p.ev && p.ev.g, 10) || 0); if(g && clean(p.name)){ const k = gtKey(p.name); if(!(k in goals)){ goals[k] = {name:clean(p.name), num:clean(p.num), g:0}; order.push(k); } goals[k].g += g; } });
+      const motm = clean(L.review && L.review.motm) || clean(r.motm);
+      const mp = motm ? (L.squad || []).find(function(p){ const n = clean(p.name).toLowerCase(), m = motm.toLowerCase(); return n && (n === m || luShort(p.name).toLowerCase() === m); }) : null;
+      return {key:x.key, L:L, iso:iso, up:!scored && !!iso && iso > todayIso, scored:scored, us:us, them:them, res:res, ht:clean(r.htUs) !== '' && clean(r.htThem) !== '' ? clean(r.htUs) + '–' + clean(r.htThem) : '',
+        scorers:order.map(function(k){ return goals[k]; }).sort(function(a, b){ return b.g - a.g; }), motm:motm, motmNum:mp ? clean(mp.num) : '', comp:gtResComp(L)};
+    });
+    games.sort(function(a, b){ return gameOrder(a.iso, b.iso, a.L.savedAt, b.L.savedAt); });
+    /* the competitions to pick from */
+    const comps = []; games.forEach(function(g){ if(g.comp && comps.indexOf(g.comp) === -1) comps.push(g.comp); });
+    if(gtResFilter && comps.indexOf(gtResFilter) === -1) gtResFilter = '';
+    const shown = games.filter(function(g){ return !gtResFilter || g.comp === gtResFilter; });
+    const done = shown.filter(function(g){ return g.scored; });
+    /* the summary along the top */
+    const w = done.filter(function(g){ return g.res === 'W'; }).length, d = done.filter(function(g){ return g.res === 'D'; }).length, l = done.filter(function(g){ return g.res === 'L'; }).length;
+    const gf = done.reduce(function(a, g){ return a + (+g.us); }, 0), ga = done.reduce(function(a, g){ return a + (+g.them); }, 0);
+    const cs = done.filter(function(g){ return +g.them === 0; }).length;
+    const tally = {}; done.forEach(function(g){ g.scorers.forEach(function(s){ const k = gtKey(s.name); tally[k] = tally[k] || {name:s.name, g:0}; tally[k].g += s.g; }); });
+    const topN = Object.keys(tally).reduce(function(m, k){ return Math.max(m, tally[k].g); }, 0);
+    const tops = Object.keys(tally).filter(function(k){ return topN && tally[k].g === topN; }).map(function(k){ return tally[k].name; });
+    const form = done.slice(0, 5).reverse();
+    const card = function(k, v){ return h('div', {class:'gt-res-card'}, h('div', {class:'gt-res-k', text:k}), v); };
+    box.appendChild(h('div', {class:'gt-res-sum'},
+      card('Record · ' + done.length + ' played', h('div', {class:'gt-res-v gt-res-wdl'}, h('b', null, String(w), h('span', {text:'W'})), h('b', null, String(d), h('span', {text:'D'})), h('b', null, String(l), h('span', {text:'L'})))),
+      card('Goals for / against', h('div', {class:'gt-res-v'}, gf + '–' + ga, done.length ? h('small', {text:(gf - ga > 0 ? '+' : '') + (gf - ga)}) : null)),
+      card('Clean sheets', h('div', {class:'gt-res-v', text:String(cs)})),
+      card('Top scorer', h('div', {class:'gt-res-v gt-res-name', title:tops.join(', ')}, tops.length ? tops.slice(0, 2).map(luShort).join(' & ') + (tops.length > 2 ? ' +' + (tops.length - 2) : '') : '–', tops.length ? h('small', {text:topN + (topN === 1 ? ' goal' : ' goals')}) : null)),
+      card('Form · last 5', form.length ? h('div', {class:'gt-res-form'}, form.map(function(g){ return h('span', {class:'gt-res-chip ' + g.res, text:g.res, title:g.us + '–' + g.them + ' v ' + clean(g.L.meta.opponent)}); })) : h('div', {class:'gt-res-v', text:'–'}))));
+    /* the competitions */
+    if(comps.length > 1){
+      box.appendChild(h('div', {class:'gt-res-filters'}, [['', 'All games']].concat(comps.map(function(c){ return [c, c]; })).map(function(c){
+        return h('button', {type:'button', class:'gt-res-pill' + (gtResFilter === c[0] ? ' on' : ''), text:c[1], onclick:function(){ gtResFilter = c[0]; gtRenderResults(group); }});
+      })));
+    }
+    if(!shown.length){
+      box.appendChild(h('div', {class:'gt-res-empty', text:'No ' + (group ? group + ' ' : '') + 'games yet. Make a matchday lineup and type in the score — every game shows up here.'}));
+      return;
+    }
+    const openLu = function(g){ closeGameTime(true); swap(function(){ luOpen(g.key); }); };
+    const openMv = function(x){ closeGameTime(true); anOpenMatch(x.key); };
+    const nextUp = shown.filter(function(g){ return g.up; }).map(function(g){ return g.iso; }).sort()[0];
+    const tb = h('tbody');
+    shown.forEach(function(g){
+      const m = g.L.meta || {}, mv = mvForLineup(g.L.id);
+      const dt = g.iso ? new Date(g.iso + 'T12:00:00') : null;
+      const dShow = dt && !isNaN(dt) ? ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()] + ' ' + dt.getDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][dt.getMonth()] : (clean(m.date) || 'No date');
+      const ha = /^h/i.test(clean(m.homeAway)) ? 'H' : (/^a/i.test(clean(m.homeAway)) ? 'A' : '');
+      const sub = [clean(m.competition) ? gtResComp(g.L) : '', clean(m.round) && clean(m.round).toLowerCase() !== gtResComp(g.L).toLowerCase() ? clean(m.round) : ''].filter(Boolean).join(' · ');
+      const tr = h('tr', {class:g.up ? 'gt-res-up' : '', title:'Open this lineup'},
+        h('td', {class:'gt-res-date'}, dShow, clean(m.kickoff) ? h('small', {text:clean(m.kickoff)}) : null),
+        h('td', {class:'gt-res-opp'}, clean(m.opponent) || luName(g.L) || 'Opponent not set', sub ? h('small', {text:sub}) : null),
+        h('td', {class:'gt-res-ha'}, ha ? h('span', {text:ha, title:ha === 'H' ? 'Home' : 'Away'}) : null),
+        g.scored ? h('td', {class:'gt-res-r'}, h('span', {class:'gt-res-chip ' + g.res, text:g.res})) : null,
+        g.scored ? h('td', {class:'gt-res-score'}, g.us + '–' + g.them, g.ht ? h('small', {text:'HT ' + g.ht}) : null)
+                 : h('td', {class:'gt-res-score', colspan:'2'}, h('span', {class:'gt-res-tbc', text:g.up ? (g.iso === nextUp ? 'Next game' : 'Coming up') : 'No score yet'})),
+        h('td', {class:'gt-res-sc', text:g.scorers.map(function(s){ return luShort(s.name) + (s.g > 1 ? ' ' + s.g : ''); }).join(', ')}),
+        h('td', {class:'gt-res-motm'}, g.motm ? [g.motmNum ? h('span', {class:'gt-shirt', text:g.motmNum}) : null, g.motm] : null),
+        h('td', {class:'gt-res-go'},
+          h('button', {type:'button', class:'gt-res-btn', text:'Lineup', onclick:function(ev){ ev.stopPropagation(); openLu(g); }}),
+          mv ? h('button', {type:'button', class:'gt-res-btn', text:'Video', title:'Open the match video', onclick:function(ev){ ev.stopPropagation(); openMv(mv); }}) : null,
+          !g.scored && !g.up && canEdit(g.L) ? h('button', {type:'button', class:'gt-res-btn add', text:'+ Add score', onclick:function(ev){ ev.stopPropagation(); openLu(g); }}) : null));
+      tr.addEventListener('click', function(){ openLu(g); });
+      tb.appendChild(tr);
+    });
+    box.appendChild(h('table', {class:'gt-res-table'},
+      h('thead', null, h('tr', null, h('th', {text:'Date'}), h('th', {text:'Opponent'}), h('th', {class:'gt-res-ha'}), h('th'), h('th', {text:'Score'}),
+        h('th', {class:'gt-res-sc', text:'Our scorers'}), h('th', {class:'gt-res-motm', text:'Player of the match'}), h('th'))), tb));
+    box.appendChild(h('p', {class:'gt-note', text:'Scores come from each game’s matchday lineup (type them in beside the lineup’s title), scorers from the goals marked on the pitch, and player of the match from the post-match review. Tap a game to open its lineup.'}));
+  }
   const GT_COLS = [['g', 'Goals'], ['a', 'Assists'], ['ps', 'Pen saves'], ['y', 'Yellow cards'], ['r', 'Red cards']];
   function gtIcon(e){ return '<svg viewBox="0 0 10 10" width="16" height="16" aria-hidden="true">' + LU_EV_ICON[e] + '</svg>'; }
   function gtRenderStats(res, sort){
@@ -15690,8 +15829,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   document.getElementById('gtClose').addEventListener('click', function(){ closeGameTime(); });
   gtModal.addEventListener('click', function(ev){ if(ev.target === gtModal) closeGameTime(); });
   document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && !gtModal.hidden) closeGameTime(); });
-  document.getElementById('homeGtBigBtn').addEventListener('click', function(){ openGameTime(); });
-  document.getElementById('luGtBtn').addEventListener('click', function(){ openGameTime(lu ? gtTeam(lu) : null); });
+  document.getElementById('homeGtBigBtn').addEventListener('click', function(){ gtTab = 'results'; openGameTime(); });
+  document.getElementById('luGtBtn').addEventListener('click', function(){ if(gtTab === 'results') gtTab = 'time'; openGameTime(lu ? gtTeam(lu) : null); });
 
   /* ---------- saved squad: each team keeps its players, so a new lineup doesn't start from blank ---------- */
   const SQ_PREFIX = 'hufc-squad:';
@@ -20880,6 +21019,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.52', d:'13 Dec 2026', t:'Results', n:['Player stats & Game time has a new Results tab (it opens first): every game the team has a lineup for, newest first — the date and kick-off, the opponent, home or away, W / D / L, the score, our scorers and player of the match, with buttons to open the game’s lineup and match video','Along the top: the team’s record (won, drawn, lost), goals for and against, clean sheets, top scorer and the last five results','Games still to come are listed at the top in grey (the next one is marked), and a game played without a score has + Add score','When a team has played in more than one competition, buttons pick just the league, cup or friendlies','It all comes from the lineups — the score beside the title, the goals marked on the pitch and the MOTM in the post-match review — so there’s nothing extra to type']},
     {v:'4.51', d:'13 Dec 2026', t:'Fix', n:['Fixed: in Squads → Matchday squads, “Take out of the squad” was greyed out, so a player couldn’t be taken out','And the cause is fixed everywhere: no other button can be greyed out by the same mistake']},
     {v:'4.50', d:'13 Dec 2026', t:'Present: animations', n:['No animation buttons in Present — Space (or a tap on the pitch) plays, pauses and carries on','Holding an arrow never skips slides: a sped-up animation or clip that finishes stays there until you let go']},
     {v:'4.49', d:'13 Dec 2026', t:'Hold to speed up or slow down', n:['In Present, the speed buttons are gone: hold → to speed up and ← to slow down — a board’s animation, or a full-screen clip — and it goes back to normal when you let go','A tap on the arrows still moves between slides (in a clip: 2 seconds on or back)']},
