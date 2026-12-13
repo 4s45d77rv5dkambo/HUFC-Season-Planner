@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213110307">
+<meta name="hufc-build" content="20261213110634">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3436,6 +3436,8 @@ html.pg-showing, html.pg-showing body{overflow:hidden;}
 .pg-show-lbl{font-family:'Barlow Condensed', sans-serif; font-weight:600; font-size:14px; letter-spacing:.1em; text-transform:uppercase; color:#9a9da1; margin-bottom:4px;}
 .pg-show-txt{font-size:21px; line-height:1.45; white-space:pre-wrap;}
 .pg-show-clips{display:flex; flex-direction:column; gap:12px;}
+.pg-hold-chip{position:fixed; left:50%; bottom:90px; transform:translate(-50%, 8px); z-index:10050; background:rgba(0,0,0,.78); color:#ffd400; font:700 15px/1 'Barlow Condensed', 'Barlow', sans-serif; letter-spacing:.08em; text-transform:uppercase; padding:10px 16px; border-radius:999px; opacity:0; pointer-events:none; transition:opacity .15s, transform .15s;}
+.pg-hold-chip.on{opacity:1; transform:translate(-50%, 0);}
 .pg-show-clip{display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.08); color:#fff; text-decoration:none;}
 .pg-show-clip .pg-play{width:44px; height:44px; font-size:17px;}
 .pg-show-clip strong{display:block; font-size:18px;}
@@ -20877,6 +20879,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.49', d:'13 Dec 2026', t:'Hold to speed up or slow down', n:['In Present, the speed buttons are gone: hold → to speed up and ← to slow down — a board’s animation, or a full-screen clip — and it goes back to normal when you let go','A tap on the arrows still moves between slides (in a clip: 2 seconds on or back)']},
     {v:'4.48', d:'13 Dec 2026', t:'Space for animations', n:['In Present, Space starts, pauses and carries on a board’s animation','In a full-screen clip, ← and → skip 2 seconds']},
     {v:'4.47', d:'13 Dec 2026', t:'Present stays full screen', n:['In Present, Esc closes a full-screen clip and you stay full screen (the Windows taskbar no longer comes back) — Esc on a slide closes Present','When a clip has finished, → goes on to the next slide; while it plays, ← and → skip 2 seconds but never past the clip’s end']},
     {v:'4.46', d:'13 Dec 2026', t:'Clips in Present', n:['In Present, a clip opens full screen when it plays — Esc or ✕ takes you back to the slide','Space starts and stops the slide’s clip (the arrow keys and Next still change slides)']},
@@ -22698,10 +22701,38 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const inShow = typeof pgShowEl !== 'undefined' && pgShowEl && !pgShowEl.hidden && pgVidOpen._ph && pgShowEl.contains(pgVidOpen._ph);
       if(inShow && done && (e.key === 'ArrowRight' || e.key === 'PageDown')){ const w = pgVidOpen; try{ v.pause(); }catch(x){} pgVidViewer(w, false); setTimeout(function(){ pgShowGo(1); }, 60); return; }
       if(e.key === ' ') pgVidOpen._toggle && pgVidOpen._toggle();
-      else if((e.key === 'ArrowLeft' || e.key === 'PageUp') && z) v.currentTime = Math.max(a, v.currentTime - 2);
-      else if((e.key === 'ArrowRight' || e.key === 'PageDown') && z) v.currentTime = Math.min(z, v.currentTime + 2);
+      else if((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && z){
+        /* tap: 2 seconds back / on · hold: slow motion / fast while it's held */
+        if(e.repeat || pgHold.key) return;
+        const fwd = e.key === 'ArrowRight';
+        pgHoldStart(e.key, function(){ v.playbackRate = fwd ? 2.5 : 0.35; if(v.paused && !done){ v.play().catch(function(){}); } }, function(){ v.playbackRate = 1; },
+          function(){ v.currentTime = fwd ? Math.min(z, v.currentTime + 2) : Math.max(a, v.currentTime - 2); }, fwd);
+      }
+      else if(e.key === 'PageUp' && z) v.currentTime = Math.max(a, v.currentTime - 2);
+      else if(e.key === 'PageDown' && z) v.currentTime = Math.min(z, v.currentTime + 2);
     }
   }, true);
+  /* v4.49: an arrow key tapped or held — held (over a quarter of a second): faster / slower until it's let go */
+  const pgHold = {key:'', t:0, held:false, end:null, tap:null, chip:null};
+  function pgHoldStart(key, onHold, onRelease, onTap, fwd){
+    pgHold.key = key; pgHold.held = false; pgHold.end = onRelease; pgHold.tap = onTap;
+    clearTimeout(pgHold.t);
+    pgHold.t = setTimeout(function(){
+      pgHold.held = true; onHold();
+      if(!pgHold.chip){ pgHold.chip = h('div', {class:'pg-hold-chip', 'aria-live':'polite'}); document.body.appendChild(pgHold.chip); }
+      pgHold.chip.textContent = fwd ? '▶▶  Fast' : '◀  Slow motion'; pgHold.chip.classList.add('on');
+    }, 260);
+  }
+  document.addEventListener('keyup', function(e){
+    if(!pgHold.key || e.key !== pgHold.key) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    clearTimeout(pgHold.t);
+    const held = pgHold.held, end = pgHold.end, tap = pgHold.tap;
+    pgHold.key = ''; pgHold.held = false; pgHold.end = pgHold.tap = null;
+    if(pgHold.chip) pgHold.chip.classList.remove('on');
+    if(held){ if(end) end(); } else if(tap) tap();
+  }, true);
+  window.addEventListener('blur', function(){ if(pgHold.key){ clearTimeout(pgHold.t); if(pgHold.held && pgHold.end) pgHold.end(); pgHold.key = ''; pgHold.held = false; if(pgHold.chip) pgHold.chip.classList.remove('on'); } });
   /* pinch / double-tap zoom and drag-around, on the big view (two fingers on a small clip open the big view) */
   function pgVidZoomable(wrap, v){
     let z = 1, tx = 0, ty = 0, anim = false;
@@ -23191,6 +23222,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         }
         /* Space on a slide with clips: starts (full screen) / stops its clip — the last one you played, or the first */
         else if(e.key === ' ' && pgShowClipWrap()){ e.preventDefault(); const w = pgShowClipWrap(); if(w._toggle) w._toggle(); else { const v = w.querySelector('video'); if(v){ if(v.paused) v.play().catch(function(){}); else v.pause(); } } }
+        else if((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && pgShowAnim && pgShowAnim.playing()){
+          /* a playing animation: tap → / ← for the next / last slide, hold to speed it up / slow it down */
+          e.preventDefault();
+          if(e.repeat || pgHold.key) return;
+          const an = pgShowAnim, fwd = e.key === 'ArrowRight';
+          pgHoldStart(e.key, function(){ an.setSpeed((an._base || 1) * (fwd ? 2.5 : 0.35)); }, function(){ an.setSpeed(an._base || 1); }, function(){ pgShowGo(fwd ? 1 : -1); }, fwd);
+        }
         else if(e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' '){ e.preventDefault(); pgShowGo(1); }
         else if(e.key === 'ArrowLeft' || e.key === 'PageUp'){ e.preventDefault(); pgShowGo(-1); }
       }, true);
@@ -23306,7 +23344,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       spd.appendChild(b);
     });
     if(!spd.querySelector('.on')) spd.querySelector('[data-sp="1"]').classList.add('on');
-    box._play = h('div', {class:'pg-show-plays'}, btn, prevB, nextB, stopB, stepT, rep, spd);
+    anim._base = +(d.anim.speed || 1);
+    box._play = h('div', {class:'pg-show-plays'}, btn, prevB, nextB, stopB, stepT, rep);   /* (speed: hold → or ←) */
     return box;
   }
   function pgShowClose(){
