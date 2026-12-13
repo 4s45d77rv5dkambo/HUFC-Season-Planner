@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214091553">
+<meta name="hufc-build" content="20261214100633">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -15696,14 +15696,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const todayIso = (function(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
     let games = luList().filter(function(x){ return gtTeam(x.lu) === group; }).map(function(x){
       const L = x.lu, iso = luDateToIso(clean(L.meta && L.meta.date)), r = L.result || {};
-      const us = clean(r.us), them = clean(r.them), scored = us !== '' && them !== '' && !isNaN(+us) && !isNaN(+them);
+      let us = clean(r.us), them = clean(r.them), scored = us !== '' && them !== '' && !isNaN(+us) && !isNaN(+them), fromVid = false;
+      /* v4.59: no score typed in on the lineup, but its match video has one (Veo's total, or the goals tagged) */
+      if(!scored){ try{ const mv0 = mvForLineup(L.id), sc = mv0 ? anaScore(mv0.m) : null; if(sc){ us = String(sc[0]); them = String(sc[1]); scored = true; fromVid = true; } }catch(e){} }
       const res = scored ? (+us > +them ? 'W' : (+us < +them ? 'L' : 'D')) : '';
       const goals = {}, order = [];
       (L.squad || []).forEach(function(p){ const g = Math.max(0, parseInt(p.ev && p.ev.g, 10) || 0); if(g && clean(p.name)){ const k = gtKey(p.name); if(!(k in goals)){ goals[k] = {name:clean(p.name), num:clean(p.num), g:0}; order.push(k); } goals[k].g += g; } });
       const motm = clean(L.review && L.review.motm) || clean(r.motm);
       const mp = motm ? (L.squad || []).find(function(p){ const n = clean(p.name).toLowerCase(), m = motm.toLowerCase(); return n && (n === m || luShort(p.name).toLowerCase() === m); }) : null;
       return {key:x.key, L:L, iso:iso, up:!scored && !!iso && iso > todayIso, scored:scored, us:us, them:them, res:res, ht:clean(r.htUs) !== '' && clean(r.htThem) !== '' ? clean(r.htUs) + '–' + clean(r.htThem) : '',
-        scorers:order.map(function(k){ return goals[k]; }).sort(function(a, b){ return b.g - a.g; }), motm:motm, motmNum:mp ? clean(mp.num) : '', comp:gtResComp(L)};
+        scorers:order.map(function(k){ return goals[k]; }).sort(function(a, b){ return b.g - a.g; }), motm:motm, motmNum:mp ? clean(mp.num) : '', comp:gtResComp(L), fromVid:fromVid};
     });
     games.sort(function(a, b){ return gameOrder(a.iso, b.iso, a.L.savedAt, b.L.savedAt); });
     /* the competitions to pick from */
@@ -15751,7 +15753,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('td', {class:'gt-res-opp'}, clean(m.opponent) || luName(g.L) || 'Opponent not set', sub ? h('small', {text:sub}) : null),
         h('td', {class:'gt-res-ha'}, ha ? h('span', {text:ha, title:ha === 'H' ? 'Home' : 'Away'}) : null),
         g.scored ? h('td', {class:'gt-res-r'}, h('span', {class:'gt-res-chip ' + g.res, text:g.res})) : null,
-        g.scored ? h('td', {class:'gt-res-score'}, g.us + '–' + g.them, g.ht ? h('small', {text:'HT ' + g.ht}) : null)
+        g.scored ? h('td', {class:'gt-res-score'}, g.us + '–' + g.them, g.ht ? h('small', {text:'HT ' + g.ht}) : g.fromVid ? h('small', {text:'from video', title:'No score typed in on the lineup — this one comes from the match video'}) : null)
                  : h('td', {class:'gt-res-score', colspan:'2'}, h('span', {class:'gt-res-tbc', text:g.up ? (g.iso === nextUp ? 'Next game' : 'Coming up') : 'No score yet'})),
         h('td', {class:'gt-res-sc', text:g.scorers.map(function(s){ return luShort(s.name) + (s.g > 1 ? ' ' + s.g : ''); }).join(', ')}),
         h('td', {class:'gt-res-motm'}, g.motm ? [g.motmNum ? h('span', {class:'gt-shirt', text:g.motmNum}) : null, g.motm] : null),
@@ -15765,7 +15767,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     box.appendChild(h('table', {class:'gt-res-table'},
       h('thead', null, h('tr', null, h('th', {text:'Date'}), h('th', {text:'Opponent'}), h('th', {class:'gt-res-ha'}), h('th'), h('th', {text:'Score'}),
         h('th', {class:'gt-res-sc', text:'Our scorers'}), h('th', {class:'gt-res-motm', text:'Player of the match'}), h('th'))), tb));
-    box.appendChild(h('p', {class:'gt-note', text:'Scores come from each game’s matchday lineup (type them in beside the lineup’s title), scorers from the goals marked on the pitch, and player of the match from the post-match review. Tap a game to open its lineup.'}));
+    box.appendChild(h('p', {class:'gt-note', text:'Scores come from each game’s matchday lineup (type them in beside the lineup’s title) — or, if none is typed in, from its match video — scorers from the goals marked on the pitch, and player of the match from the post-match review. Tap a game to open its lineup.'}));
   }
   const GT_COLS = [['g', 'Goals'], ['a', 'Assists'], ['ps', 'Pen saves'], ['y', 'Yellow cards'], ['r', 'Red cards']];
   function gtIcon(e){ return '<svg viewBox="0 0 10 10" width="16" height="16" aria-hidden="true">' + LU_EV_ICON[e] + '</svg>'; }
@@ -21066,6 +21068,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.59', d:'14 Dec 2026', t:'Fixes', n:['Pre-game boards: + Add picture lets you choose several pictures at once again','Results: a game with no score typed in on its lineup now takes the score from its match video (marked “from video”), so it counts in the record, goals and form','Player stats → Training attendance: a modified player shows the blue Modified tag instead of Available','Help: The basics no longer has an empty space under its heading']},
     {v:'4.58', d:'14 Dec 2026', t:'Veo match page', n:['Match video → Video link: pasting the game’s Veo match page (app.veo.co/matches/…) when the video came from a Veo download keeps the download link and uses the match page for Veo stats']},
     {v:'4.57', d:'14 Dec 2026', t:'Calendar stays put', n:['Season calendar: changing something (an opponent, home or away, a session, a day) no longer jumps you down to a later week — it stays on the week you were on']},
     {v:'4.56', d:'14 Dec 2026', t:'Veo maps in one go', n:['Get Veo stats brings in the shot map, pass map and possession map on the first press — the Windows program now opens Veo’s maps as soon as the stats arrive, instead of waiting for the halves (which Veo sometimes sends late), and tries the maps up to three times','If Veo still hasn’t sent something, the planner tries again by itself about a minute later (once) and tells you when the maps are in — no second press needed']},
@@ -21677,7 +21680,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     video:{file:'video.mp4?v=409', blob:'/_blob/77e0c3f33d7b9d142aa35d637f116cd5', len:'1:19'}, stats:{file:'stats.mp4?v=409', blob:'/_blob/0934d74fd45eb88c483a1d8e538b84fe', len:'0:31'}, season:{file:'season.mp4?v=409', blob:'/_blob/da7ba7b38919828ecbcc563486e0c2a3', len:'1:05'}, squads:{file:'squads.mp4?v=409', blob:'/_blob/30527b19508ea2ff25c2287ad2d46b31', len:'1:14'}
   };
   const GUIDE = [
-    {id:'basics', title:'The basics', ico:'🏠', open:true, lead:'Everything starts from the Home page.', steps:[
+    {id:'basics', title:'The basics', ico:'🏠', open:'', lead:'Everything starts from the Home page.', steps:[
       'The big buttons on the Home page start or open each kind of work: sessions, matchday lineups, pre-games and match videos — plus the Season calendar and Game time & player stats.',
       'Your work is kept in folders, one for each team you coach. Pick the folder at the top of the lists. “Shared with you” holds plans other coaches sent you.',
       'Everything saves by itself as you go (the dot in the top bar goes green). Undo and Redo are in the top bar too (Ctrl+Z / Ctrl+Shift+Z).',
@@ -23297,7 +23300,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const wrap = h('div', {class:'pg-pics'}, h('div', {class:'pg-clips-head'}, h('span', {class:'lbl', text:'Pictures'})), grid);
     d.pics.forEach(function(p){ grid.appendChild(pgPicCard(d, p)); });
     if(!d.pics.length) grid.appendChild(h('div', {class:'pg-clip-empty no-print', text:'Add a screenshot or photo — their shape, a set piece, a still from Veo. You can also drop a picture here, or copy a screenshot and press Ctrl+V.'}));
-    const fileIn = h('input', {type:'file', class:'file-input', accept:'image/*', multiple:'', 'aria-label':'Add a picture'});
+    const fileIn = h('input', {type:'file', class:'file-input', accept:'image/*', multiple:true, 'aria-label':'Add a picture'});
     fileIn.addEventListener('change', function(){ const fs = Array.prototype.slice.call(fileIn.files || []); fileIn.value = ''; pgAddPics(d, fs); });
     wrap.appendChild(h('div', {class:'pg-clip-add no-print'},
       h('button', {type:'button', class:'add-link', style:'margin-top:0', text:'+ Add picture', onclick:function(){ fileIn.click(); }}), fileIn));
@@ -25755,7 +25758,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       mine.forEach(function(x){ if(x.here.indexOf(k) !== -1){ r.n++; r.last = x.day; r.run = 0; } else r.run++; });
       r.total = mine.length; r.pct = mine.length ? r.n / mine.length * 100 : 0; r.none = !mine.length;
       r.from = from && sess.length && from > sess[0].day ? from : '';
-      r.out = avOf(team, r.name);
+      r.out = avOf(team, r.name); r.mod = r.out ? null : avModOf(team, r.name);
     });
     try{ const gone = tgGoneKeys(); Object.keys(gone).forEach(function(k){ delete rows[k]; }); }catch(e){}
     return {sessions:sess, rows:Object.keys(rows).map(function(k){ return rows[k]; })};
@@ -25796,7 +25799,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('td', {class:'gt-pct'}, h('span', {class:'gt-bar'}, h('span', {style:'width:' + Math.min(100, r.pct).toFixed(1) + '%'})), h('span', {class:'gt-val', text:r.none ? '–' : pct + '%'})),
         h('td', {class:'gt-last', text:r.last ? avFmt(r.last) : 'Not yet'}),
         h('td', {class:'gt-n' + (r.run >= 3 ? ' att-run-hot' : ''), text:r.run ? String(r.run) : '–'}),
-        h('td', {class:'gt-st'}, r.out ? h('span', {class:'av-chip ' + AV_ST[r.out.st].cls, title:avText(r.out, true), text:AV_ST[r.out.st].short}) : h('span', {class:'att-st-ok', text:'Available'}))));
+        h('td', {class:'gt-st'}, r.out ? h('span', {class:'av-chip ' + AV_ST[r.out.st].cls, title:avText(r.out, true), text:AV_ST[r.out.st].short}) : r.mod ? h('span', {class:'av-chip av-mod', title:avText(r.mod, true), text:'Modified'}) : h('span', {class:'att-st-ok', text:'Available'}))));
     });
     t.appendChild(tb);
   }
