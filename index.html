@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213105941">
+<meta name="hufc-build" content="20261213110037">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20877,7 +20877,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.47', d:'13 Dec 2026', t:'Present stays full screen', n:['In Present, Esc closes a full-screen clip and you stay full screen (the Windows taskbar no longer comes back) — Esc on a slide closes Present']},
+    {v:'4.47', d:'13 Dec 2026', t:'Present stays full screen', n:['In Present, Esc closes a full-screen clip and you stay full screen (the Windows taskbar no longer comes back) — Esc on a slide closes Present','When a clip has finished, → goes on to the next slide; while it plays, ← and → skip 5 seconds but never past the clip’s end']},
     {v:'4.46', d:'13 Dec 2026', t:'Clips in Present', n:['In Present, a clip opens full screen when it plays — Esc or ✕ takes you back to the slide','Space starts and stops the slide’s clip (the arrow keys and Next still change slides)']},
     {v:'4.45', d:'10 Dec 2026', t:'Drag practices on the run-sheet', n:['Drag a practice up or down on the run-sheet by the ⠿ at the start of its line — with the mouse or your finger']},
     {v:'4.44', d:'10 Dec 2026', t:'Team names', n:['The team names at the top of a match video show as real names, ready to change — not grey hints']},
@@ -22599,6 +22599,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const full = h('button', {type:'button', class:'pg-vid-btn', 'aria-label':'Full screen', title:'Full screen', html:PG_VID_ICON.full});
     const bar = h('div', {class:'pg-vid-bar'}, play, seek, time, snd, full);
     const wrap = h('div', {class:'pg-vid paused'}, v, bar);
+    wrap._seg = seg || null;
     if(map && map.T) pgMapOverlay(wrap, v, map);
     let dragging = false, idle = 0;
     const show = function(){ const f = D() ? Math.max(0, Math.min(1, C() / D())) : 0;
@@ -22690,9 +22691,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(e.key === ' ' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'PageUp' || e.key === 'PageDown'){
       e.preventDefault(); e.stopImmediatePropagation();
       const v = pgVidOpen.querySelector('video'); if(!v) return;
+      const sg = pgVidOpen._seg, a = sg ? sg.from : 0, z = sg ? sg.to : (v.duration || 0);
+      const done = v.ended || (z > 0 && v.currentTime >= z - 0.2);
+      /* in Present, once the clip has finished: → goes on to the next slide (← back to the slide before) */
+      const inShow = typeof pgShowEl !== 'undefined' && pgShowEl && !pgShowEl.hidden && pgVidOpen._ph && pgShowEl.contains(pgVidOpen._ph);
+      if(inShow && done && (e.key === 'ArrowRight' || e.key === 'PageDown')){ const w = pgVidOpen; try{ v.pause(); }catch(x){} pgVidViewer(w, false); setTimeout(function(){ pgShowGo(1); }, 60); return; }
       if(e.key === ' ') pgVidOpen._toggle && pgVidOpen._toggle();
-      else if(e.key === 'ArrowLeft' && v.duration) v.currentTime = Math.max(0, v.currentTime - 5);
-      else if(e.key === 'ArrowRight' && v.duration) v.currentTime = Math.min(v.duration, v.currentTime + 5);
+      else if((e.key === 'ArrowLeft' || e.key === 'PageUp') && z) v.currentTime = Math.max(a, v.currentTime - 5);
+      else if((e.key === 'ArrowRight' || e.key === 'PageDown') && z) v.currentTime = Math.min(z, v.currentTime + 5);
     }
   }, true);
   /* pinch / double-tap zoom and drag-around, on the big view (two fingers on a small clip open the big view) */
