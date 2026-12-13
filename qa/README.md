@@ -15,9 +15,9 @@ It takes about an hour and writes `kit/qa/out/report-raw.txt` (plus screenshots 
 
 What it checks:
 1. Code scan (eslint, errors only)
-2. Every screen, every button (computer size), watching for errors
+2. Every screen, every button (computer size), watching for errors — and every greyed-out button, with any that should normally work (take out, remove, add, save…) marked LOOK
 3. Random tapping and typing on six screens, then a scan of the saved data for damage
-4. Main features: Saved practices, Analysis (computer + phone), Clips, same-time practices, Practices 4 a page, joining per-team copies, saved-board clips, undo/redo
+4. Main features: Saved practices, Analysis (computer + phone), Clips, same-time practices, Practices 4 a page, joining per-team copies, saved-board clips, undo/redo, Matchday squads (fill a team's squad, take players out — no option greyed out by mistake — and a lineup for that day follows)
 5. Opening with no signal (offline copy) and on a slow connection
 6. Speed at phone speed: start-up (normal and busy coach) and tap timings
 7. Phone layout: anything sticking off the edge of the screen

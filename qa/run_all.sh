@@ -55,6 +55,9 @@ sec "2. EVERY SCREEN, EVERY BUTTON (computer size)"
   [ "$er" != "0" ] && echo "$o" | grep -B1 -A3 'click \|---ERRORS---' | head -20 | tee -a "$R"
 done
 
+say "--- greyed-out buttons on each screen (any that should work are marked LOOK)"
+timeout 1500 python3 dis1.py "$(fresh dis p_seed)" mkjobs.txt "$REPO/index.html" 2>&1 | clean | grep -v "^---ERRORS---\|^\[warning\]" | cut -c1-300 | tee -a "$R"
+
 sec "3. RANDOM TAPPING AND TYPING (150 steps a screen)"
 for job in "home|void 0|1" "session|(async()=>{document.querySelector('#hsNav [data-page=sessions]').click(); $W document.querySelector('#homeSessions .session-card').click();})()|2" \
            "pregame|document.getElementById('homePgNewBtn').click()|3" "lineup|(async()=>{document.querySelector('#hsNav [data-page=lineups]').click(); $W [...document.querySelectorAll('.session-card')].find(c=>c.offsetParent).click();})()|5" \
@@ -79,6 +82,7 @@ run "Run sheet: same-time practices + Practices 4 a page" rs1.py "$(fresh rs p_m
 run "Joining per-team copies of a session" mt1.py "$(fresh mt p_med)"
 run "A saved board keeps its clip video" pf1.py "$(fresh pf p_med)"
 run "Undo / redo" undo1.py "$(fresh un p_med)"
+run "Matchday squads: fill, take out, lineup follows" md1.py "$(fresh md p_med)"
 
 sec "5. OPENING: with no signal, and on a slow connection"
 o=$(fresh off p_med); rm -rf "$o/Default/Service Worker"
