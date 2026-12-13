@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213110945">
+<meta name="hufc-build" content="20261213183124">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -20879,6 +20879,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.51', d:'13 Dec 2026', t:'Fix', n:['Fixed: in Squads → Matchday squads, “Take out of the squad” was greyed out, so a player couldn’t be taken out']},
     {v:'4.50', d:'13 Dec 2026', t:'Present: animations', n:['No animation buttons in Present — Space (or a tap on the pitch) plays, pauses and carries on','Holding an arrow never skips slides: a sped-up animation or clip that finishes stays there until you let go']},
     {v:'4.49', d:'13 Dec 2026', t:'Hold to speed up or slow down', n:['In Present, the speed buttons are gone: hold → to speed up and ← to slow down — a board’s animation, or a full-screen clip — and it goes back to normal when you let go','A tap on the arrows still moves between slides (in a clip: 2 seconds on or back)']},
     {v:'4.48', d:'13 Dec 2026', t:'Space for animations', n:['In Present, Space starts, pauses and carries on a board’s animation','In a full-screen clip, ← and → skip 2 seconds']},
@@ -26471,7 +26472,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function tgMdMenu(card, p, g, iso){
     tgMenuClose();
     const opt = function(to, label, sub, cls){
-      return h('button', {type:'button', class:'tg-opt' + (to === g ? ' on' : ''), disabled:to === g || (to && !tgMdCanEdit(to)), onclick:function(e){ e.stopPropagation(); tgMenuClose(); tgMdMove(iso, p.key, g, to); }},
+      return h('button', {type:'button', class:'tg-opt' + (to === g ? ' on' : ''), disabled:!!(to === g || (to && !tgMdCanEdit(to))), onclick:function(e){ e.stopPropagation(); tgMenuClose(); tgMdMove(iso, p.key, g, to); }},
         h('span', {text:label}), sub ? h('span', {class:'tg-opt-s' + (cls ? ' ' + cls : ''), text:sub}) : '');
     };
     tgMenu = h('div', {class:'tg-menu', role:'menu'},
