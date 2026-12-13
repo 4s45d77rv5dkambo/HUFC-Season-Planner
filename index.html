@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214090415">
+<meta name="hufc-build" content="20261214090718">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -21060,6 +21060,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.57', d:'14 Dec 2026', t:'Calendar stays put', n:['Season calendar: changing something (an opponent, home or away, a session, a day) no longer jumps you down to a later week — it stays on the week you were on']},
     {v:'4.56', d:'14 Dec 2026', t:'Veo maps in one go', n:['Get Veo stats brings in the shot map, pass map and possession map on the first press — the Windows program now opens Veo’s maps as soon as the stats arrive, instead of waiting for the halves (which Veo sometimes sends late), and tries the maps up to three times','If Veo still hasn’t sent something, the planner tries again by itself about a minute later (once) and tells you when the maps are in — no second press needed']},
     {v:'4.55', d:'14 Dec 2026', t:'No gaps', n:['Season calendar and This week: a training or game card no longer leaves a gap under the one above it when the card beside it is taller — each card sits straight under the one before it in its column']},
     {v:'4.54', d:'13 Dec 2026', t:'Results page', n:['Results has its own page, under Matchday in the menu (with a trophy) — it’s no longer a tab in Player stats & Game time']},
@@ -24900,6 +24901,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   function seRender(jump){
     seMenuClose();
+    /* (v4.57: the week at the top before the redraw, and where it was, so the calendar comes back exactly there) */
+    let seAnc = null;
+    if(seScrollTo != null && !jump && !seModal.hidden){
+      const sr = seModal.getBoundingClientRect(), bh = seBarH();
+      const wk = Array.from(seModal.querySelectorAll('.se-week')).find(function(w){ return w.getBoundingClientRect().bottom > sr.top + bh + 4; });
+      if(wk && wk.id) seAnc = {id:wk.id, off:wk.getBoundingClientRect().top - sr.top};
+    }
     const g = seGroupPick, x = seCur ? seList().find(function(y){ return y.s.id === seCur; }) : null, s = x ? x.s : null;
     const ro = s ? !canEdit(s) : !seCanMake(g);
     seModal.innerHTML = '';
@@ -25002,7 +25010,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       list.appendChild(w);
     });
     scroll.appendChild(list);
-    if(seScrollTo != null && !jump){ seModal.scrollTop = seScrollTo; seScrollTo = null; }
+    if(seScrollTo != null && !jump){
+      seModal.scrollTop = seScrollTo; seScrollTo = null;
+      if(seAnc){
+        const fix = function(){ const el = document.getElementById(seAnc.id); if(el) seModal.scrollTop += el.getBoundingClientRect().top - seModal.getBoundingClientRect().top - seAnc.off; };
+        fix(); requestAnimationFrame(function(){ fix(); requestAnimationFrame(fix); });
+      }
+    }
     else if(jump) requestAnimationFrame(function(){ seJump(s, false); });
   }
   function seBarH(){ const b = seModal.querySelector('.se-appbar'); return b ? b.offsetHeight : 0; }
@@ -25234,10 +25248,20 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
      (a grid of 4px rows; each card spans as many as its height — kept right as cards grow, shrink or are added) */
   function seMasonry(dl){
     if(!('ResizeObserver' in window) || dl._mas) return;
-    dl._mas = true; dl.classList.add('se-mas');
-    const fit = function(el){ const ht = el.getBoundingClientRect().height; el.style.gridRowEnd = ht ? 'span ' + Math.max(1, Math.ceil((ht + 8) / 4)) : ''; };
-    const rs = new ResizeObserver(function(es){ es.forEach(function(e){ fit(e.target); }); });
-    const watch = function(){ Array.from(dl.children).forEach(function(c){ if(!c._masOn){ c._masOn = true; rs.observe(c); fit(c); } }); };
+    dl._mas = true;
+    /* (v4.57: it only switches over once the cards are on the page and measured — before then they keep the ordinary layout,
+       so a redraw doesn't squash the calendar for a moment and send it down the season) */
+    const span = function(el){ const ht = el.getBoundingClientRect().height; return ht ? Math.max(1, Math.ceil((ht + 8) / 4)) : 0; };
+    const apply = function(){
+      const cs = Array.from(dl.children), sp = cs.map(span);
+      if(!dl.classList.contains('se-mas')){
+        if(!dl.isConnected || !cs.length || sp.some(function(n){ return !n; })) return;
+        dl.classList.add('se-mas');
+      }
+      cs.forEach(function(c, i){ if(sp[i]) c.style.gridRowEnd = 'span ' + sp[i]; });
+    };
+    const rs = new ResizeObserver(apply);
+    const watch = function(){ Array.from(dl.children).forEach(function(c){ if(!c._masOn){ c._masOn = true; rs.observe(c); } }); apply(); };
     watch();
     if('MutationObserver' in window) new MutationObserver(watch).observe(dl, {childList:true});
   }
