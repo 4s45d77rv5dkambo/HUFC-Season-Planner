@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213204555">
+<meta name="hufc-build" content="20261214090144">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2761,6 +2761,8 @@ html.view-home .se-page .se-appbar{display:block;}
 .se-wk-blk-n{font-size:12px; color:var(--grey);}
 .se-wk-main{min-width:0; display:flex; flex-direction:column; gap:8px;}
 .se-days{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:8px; align-items:start;}
+.se-days.se-mas{grid-auto-rows:4px; row-gap:0;}
+.se-days.se-mas > *{margin-bottom:8px;}
 .se-day-none{color:var(--muted); font-size:14px; padding:6px 2px;}
 
 .se-day{--se-c:var(--se-train, #2e9d5b); --se-ink:var(--se-train-ink, #fff); display:flex; flex-direction:column; gap:6px; min-width:0; padding:9px 10px 10px; border:1px solid var(--line); border-radius:8px;
@@ -21033,6 +21035,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.55', d:'14 Dec 2026', t:'No gaps', n:['Season calendar and This week: a training or game card no longer leaves a gap under the one above it when the card beside it is taller — each card sits straight under the one before it in its column']},
     {v:'4.54', d:'13 Dec 2026', t:'Results page', n:['Results has its own page, under Matchday in the menu (with a trophy) — it’s no longer a tab in Player stats & Game time']},
     {v:'4.53', d:'13 Dec 2026', t:'Modified', n:['A new status for players coming back from injury: Modified. Tap a player’s status (Attendance, Squads → Players or a lineup) and pick Modified, then write what they can do (e.g. no contact · 50% · max 45 min) and, if you know it, the day they’re back to full training','A modified player still counts as available — they can be ticked at sessions and picked in lineups without a warning — but they carry a blue Modified tag with your note in Attendance, Training groups, Matchday squads, Squads and the lineup’s squad list','The session’s attendance link shows how many are modified (e.g. 14 here · 1 out · 2 modified)','The tag comes off by itself on the day you set for full training']},
     {v:'4.52', d:'13 Dec 2026', t:'Results', n:['Player stats & Game time has a new Results tab (it opens first): every game the team has a lineup for, newest first — the date and kick-off, the opponent, home or away, W / D / L, the score, our scorers and player of the match, with buttons to open the game’s lineup and match video','Along the top: the team’s record (won, drawn, lost), goals for and against, clean sheets, top scorer and the last five results','Games still to come are listed at the top in grey (the next one is marked), and a game played without a score has + Add score','When a team has played in more than one competition, buttons pick just the league, cup or friendlies','It all comes from the lineups — the score beside the title, the goals marked on the pitch and the MOTM in the post-match review — so there’s nothing extra to type']},
@@ -24941,6 +24944,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(brk) main.appendChild(seBreakBanner(s, mon, brk, ro));
       days.forEach(function(info){ dl.appendChild(seDayCard(s, info, ro)); });
       if(!days.length && !brk) dl.appendChild(h('div', {class:'se-day-none', text:'Nothing planned this week'}));
+      seMasonry(dl);
       if(days.length) main.appendChild(dl);
       const note = clean(s.notes[mon]);
       const foot = h('div', {class:'se-wk-foot'});
@@ -25196,9 +25200,21 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const dl = h('div', {class:'se-days hw-days'});
     days.forEach(function(info){ dl.appendChild(seDayCard(s, info, ro, true)); });
     if(!days.length && !wd.brk) dl.appendChild(h('div', {class:'se-day-none', text:'Nothing planned this week'}));
+    seMasonry(dl);
     if(days.length) box.appendChild(dl);
   }
   document.getElementById('homeSeasonBtn').addEventListener('click', function(){ seasonOpen(); });
+  /* v4.55: each day card takes only the height it needs, so the next card in its column sits straight under it
+     (a grid of 4px rows; each card spans as many as its height — kept right as cards grow, shrink or are added) */
+  function seMasonry(dl){
+    if(!('ResizeObserver' in window) || dl._mas) return;
+    dl._mas = true; dl.classList.add('se-mas');
+    const fit = function(el){ const ht = el.getBoundingClientRect().height; el.style.gridRowEnd = ht ? 'span ' + Math.max(1, Math.ceil((ht + 8) / 4)) : ''; };
+    const rs = new ResizeObserver(function(es){ es.forEach(function(e){ fit(e.target); }); });
+    const watch = function(){ Array.from(dl.children).forEach(function(c){ if(!c._masOn){ c._masOn = true; rs.observe(c); fit(c); } }); };
+    watch();
+    if('MutationObserver' in window) new MutationObserver(watch).observe(dl, {childList:true});
+  }
 
   /* =====================================================================
      Collaborators: the coach who made a session (or pre-game) adds other club coaches, who can then change it too.
