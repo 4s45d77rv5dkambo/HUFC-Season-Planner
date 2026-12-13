@@ -1,11 +1,11 @@
 {
- "version": "1.6.23",
+ "version": "1.6.24",
  "files": {
-  "main.js": "636eaffaca43f689d48cb7c9af3208505f2a1bf0d7b74062d2f85856852d2eed",
-  "preload.js": "968252ba11cf0aa16f92e4acdaef0fe43af08fd5f11eadac7adee2d757258d32",
+  "main.js": "d493e7a3ba4ea6e6ef0e4994607f8be7424f34762a6306dbab04c6ecb591f1e6",
+  "preload.js": "be638364a96d45d2e678d047163230b5881419030c2932d61b06f0cfb57f1575",
   "store.js": "6f9ed93db5a4da6350183aa503534b2de38cd6382f5c67603dd0d45fa92e8df6",
   "gdrive.js": "c844288f434f4125c829bc08dcc715f98b41c51eae64c9d8bc769cd8083b09f9",
   "edge-import.js": "9bde76bbde47b7a36651494aa30b30f00ef91e62943ebe3f3c390abb42de054e",
-  "package.json": "56c4804bb47daddaaab9e709a18378908e87db7c130905ed4debed3551030e2e"
+  "package.json": "b49772cf536d413717a0b3dc3ae9ab5c3a0f214031c921b235e58d44bc2e8cd2"
  }
 }

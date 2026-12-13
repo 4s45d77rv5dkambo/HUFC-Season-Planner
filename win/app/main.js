@@ -484,7 +484,8 @@ const veoWanted = u => /^https:\/\/app\.veo\.co\/api\//.test(u) && !/player-trac
 function veoRun(slug, off) {
   const target = 'https://app.veo.co/matches/' + slug + '/#/analysis/';
   return new Promise(resolve => {
-    const got = {}, reqs = {};
+    const got = {}, reqs = {}, seen = {};   /* (seen: each Veo API address the page asked for and how it answered, for the log — no contents) */
+    const short = u => u.replace(/^https:\/\/app\.veo\.co\/api\//, '').replace(/\?.*$/, '').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}-[a-z0-9-]+/g, '…').slice(0, 50);
     let finished = false, settleT = null, quietT = null, overall = null, nudged = 0, signin = false, userStatus = 0, statsAnswered = false, statsWait = 0;
     /* off: drawn in memory, so Veo's page runs as it does on screen (a hidden window doesn't, and its stats don't load);
        a window that may need showing (to sign in) can't be drawn in memory */
@@ -501,6 +502,7 @@ function veoRun(slug, off) {
       try { dbg.detach(); } catch (e) {}
       try { if (!w.isDestroyed()) w.destroy(); } catch (e) {}
       veoWin = null;
+      try { const asked = Object.keys(seen).filter(k => !/^(auth|i18n|-)/.test(k)); log('veo asked', asked.length, asked.map(k => k + ' ' + seen[k]).join(' | ').slice(0, 3000)); } catch (e) {}
       log('veo', slug, out.error || ('ok' + (out.partial ? ' (partial)' : '')), keys().map(u => u.replace(/^https:\/\/app\.veo\.co\/api\//, '').replace(/[0-9a-f-]{36}|\d{8}-[a-z0-9-]+/g, '…').slice(0, 60)).join(' | '));
       resolve(out);
     };
@@ -548,20 +550,24 @@ function veoRun(slug, off) {
     try { dbg.attach('1.3'); } catch (e) { log('veo debugger', e.message); try { w.destroy(); } catch (x) {} veoWin = null; resolve({ error: 'internal' }); return; }
     dbg.on('message', (ev, method, p) => {
       try {
+        if (method === 'Network.requestWillBeSent' && p.request && /^https:\/\/app\.veo\.co\/api\//.test(p.request.url)) { const k = short(p.request.url); if (!seen[k]) seen[k] = 'asked'; }
+        if (method === 'Network.loadingFailed' && reqs[p.requestId]) { const k = short(reqs[p.requestId].url); seen[k] = 'failed ' + String(p.errorText || '').slice(0, 30); }
         if (method === 'Network.requestWillBeSent' && p.request && /\/analysis\/stats\//.test(p.request.url) && p.request.postData) got.__statsRequest = String(p.request.postData).slice(0, 4000);
         else if (method === 'Network.responseReceived') {
           const u = p.response && p.response.url || '';
           if (/^https:\/\/app\.veo\.co\/api\/app\/user\/?(\?|$)/.test(u)) userStatus = p.response.status;
           if (/\/analysis\/stats\//.test(u)) { statsAnswered = true; log('veo stats answer', p.response.status); }
+          if (/^https:\/\/app\.veo\.co\/api\//.test(u)) seen[short(u)] = String(p.response.status);
           if (veoWanted(u)) reqs[p.requestId] = { url: u, status: p.response.status };
         } else if (method === 'Network.loadingFinished') {
           const r = reqs[p.requestId]; if (!r) return; delete reqs[p.requestId];
           if (r.status !== 200) return;
           dbg.sendCommand('Network.getResponseBody', { requestId: p.requestId }).then(b => {
             const t = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
-            if (t && t.length < 5e6) { try { got[r.url] = JSON.parse(t); } catch (e) { if (/analysis\/stats/.test(r.url)) log('veo stats answer unreadable', t.length); } }
+            if (t && t.length < 5e6) { try { got[r.url] = JSON.parse(t); } catch (e) { seen[short(r.url)] += ' unreadable'; if (/analysis\/stats/.test(r.url)) log('veo stats answer unreadable', t.length); } }
+            else seen[short(r.url)] += t ? ' too big' : ' empty';
             check(); quiet();
-          }).catch(() => {});
+          }).catch(e => { seen[short(r.url)] += ' no body (' + String(e && e.message || '').slice(0, 30) + ')'; });
         }
       } catch (e) {}
     });
