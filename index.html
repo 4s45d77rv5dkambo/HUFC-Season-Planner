@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261213183124">
+<meta name="hufc-build" content="20261213183450">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -9310,6 +9310,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(props) Object.keys(props).forEach(function(k){
       const v = props[k];
       if(v == null || v === false) return;
+      if((v === '' || v === 0) && /^(disabled|hidden|checked|readonly|required|selected|multiple|autofocus|open|draggable-off)$/.test(k)) return;   /* (an empty value means off) */
       if(k === 'class') e.className = v;
       else if(k === 'text') e.textContent = v;
       else if(k === 'html') e.innerHTML = v;
@@ -20750,7 +20751,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function liveDot(st){ return h('span', {class:'live-dot' + (st && st.busy ? ' on' : st && st.now ? ' idle' : ''), 'aria-hidden':'true'}); }
   function liveTag(uid){
     const l = liveList().find(function(x){ return x.uid === uid; }), st = liveState(l);
-    if(!st) return h('span', {class:'coach-live', 'data-live':uid, hidden:''});
+    if(!st) return h('span', {class:'coach-live', 'data-live':uid, hidden:true});
     return h('span', {class:'coach-live' + (st.now ? ' now' : ''), 'data-live':uid}, liveDot(st), h('span', {text:st.text + (st.on ? ' · ' + st.on : '')}));
   }
   function liveRender(){
@@ -20879,7 +20880,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
-    {v:'4.51', d:'13 Dec 2026', t:'Fix', n:['Fixed: in Squads → Matchday squads, “Take out of the squad” was greyed out, so a player couldn’t be taken out']},
+    {v:'4.51', d:'13 Dec 2026', t:'Fix', n:['Fixed: in Squads → Matchday squads, “Take out of the squad” was greyed out, so a player couldn’t be taken out','And the cause is fixed everywhere: no other button can be greyed out by the same mistake']},
     {v:'4.50', d:'13 Dec 2026', t:'Present: animations', n:['No animation buttons in Present — Space (or a tap on the pitch) plays, pauses and carries on','Holding an arrow never skips slides: a sped-up animation or clip that finishes stays there until you let go']},
     {v:'4.49', d:'13 Dec 2026', t:'Hold to speed up or slow down', n:['In Present, the speed buttons are gone: hold → to speed up and ← to slow down — a board’s animation, or a full-screen clip — and it goes back to normal when you let go','A tap on the arrows still moves between slides (in a clip: 2 seconds on or back)']},
     {v:'4.48', d:'13 Dec 2026', t:'Space for animations', n:['In Present, Space starts, pauses and carries on a board’s animation','In a full-screen clip, ← and → skip 2 seconds']},
@@ -21483,7 +21484,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     video:{file:'video.mp4?v=409', blob:'/_blob/77e0c3f33d7b9d142aa35d637f116cd5', len:'1:19'}, stats:{file:'stats.mp4?v=409', blob:'/_blob/0934d74fd45eb88c483a1d8e538b84fe', len:'0:31'}, season:{file:'season.mp4?v=409', blob:'/_blob/da7ba7b38919828ecbcc563486e0c2a3', len:'1:05'}, squads:{file:'squads.mp4?v=409', blob:'/_blob/30527b19508ea2ff25c2287ad2d46b31', len:'1:14'}
   };
   const GUIDE = [
-    {id:'basics', title:'The basics', ico:'🏠', open:'', lead:'Everything starts from the Home page.', steps:[
+    {id:'basics', title:'The basics', ico:'🏠', open:true, lead:'Everything starts from the Home page.', steps:[
       'The big buttons on the Home page start or open each kind of work: sessions, matchday lineups, pre-games and match videos — plus the Season calendar and Game time & player stats.',
       'Your work is kept in folders, one for each team you coach. Pick the folder at the top of the lists. “Shared with you” holds plans other coaches sent you.',
       'Everything saves by itself as you go (the dot in the top bar goes green). Undo and Redo are in the top bar too (Ctrl+Z / Ctrl+Shift+Z).',
