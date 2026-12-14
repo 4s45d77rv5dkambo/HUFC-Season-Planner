@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214141405">
+<meta name="hufc-build" content="20261214142256">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2988,7 +2988,7 @@ button.av-chip:hover{border-color:var(--black);}
 .an-video-wrap:has(> .an-clip-player:not([hidden])){aspect-ratio:auto; display:block; height:auto;}
 .an-video-wrap:has(> .an-clip-player:not([hidden])) > :is(#anVideo, #anEmpty){display:none !important;}
 .an-clip-player:not(:fullscreen):not(.an-full){position:relative; inset:auto;}
-.an-clip-player:not(:fullscreen):not(.an-full) .an-cp-stage{flex:none; aspect-ratio:16/9;}
+.an-clip-player:not(:fullscreen):not(.an-full) .an-cp-stage{flex:none; aspect-ratio:16/9; max-height:max(240px, calc(100vh - 380px));}   /* (the clip's own controls stay on screen) */
 .an-video-wrap:has(.an-cp-stage.drawing) .an-minimap{display:none !important;}   /* (the mini map would cover the picture you're drawing on) */
 .an-chain-q{font-size:12px; color:#bbb; margin-right:2px;}
 .an-chain-bar .an-who-p{background:#1d1e20; color:#eee; border-color:#3a3b3e;}
@@ -19529,8 +19529,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       bar.appendChild(h('span', {class:'an-mark-chip'},
         h('button', {type:'button', class:'an-mark-go', title:'Go to this moment', text:'⏸ ' + anClock(m.t) + ' · ' + m.shapes.length + (m.shapes.length === 1 ? ' drawing' : ' drawings'), onclick:function(){ anCV.pause(); anCpSet(m.t); anDFreeze = null; anShowShapes(m.shapes); }}),
         ed ? h('button', {type:'button', class:'an-mark-x', title:'Remove these drawings', 'aria-label':'Remove', text:'✕', onclick:function(){
-          const all = anMarks(anDC), i = all.indexOf(m); if(i === -1) return; all.splice(i, 1); anSave(); anShowShapes([]); anRenderDrawBar();
-          showToast('Drawings removed', function(){ all.splice(i, 0, m); anSave(); anRenderDrawBar(); });
+          const all = anMarks(anDC), i = all.indexOf(m); if(i === -1) return; all.splice(i, 1); anSave(); anShowShapes([]); anRenderDrawBar(); anRenderClips();   /* (the clip's "✏ drawn" in the list too) */
+          showToast('Drawings removed', function(){ all.splice(i, 0, m); anSave(); anRenderDrawBar(); anRenderClips(); });
         }}) : ''));
     });
     if(!marks.length) bar.appendChild(h('span', {class:'an-draw-hint', text:ed ? 'Pause where you want and tap ✏ Draw to add arrows and areas' : ''}));
@@ -21595,6 +21595,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.66', d:'14 Dec 2026', t:'Clip player fits the window', n:['An open clip’s picture is sized so its play bar and Draw button stay on screen','Removing a clip’s drawings now updates “✏ drawn” in the clips list straight away','Windows program 1.6.26: an update check that stalls no longer stops later updates coming in']},
     {v:'4.65', d:'14 Dec 2026', t:'Follow by itself: the player-finder', n:['⚡ Follow by itself now uses a player-finder that spots the people in the picture: the spotlight sits exactly on his feet and is sized to him, and after he’s been blocked it finds him again','It never swaps him for a player in the other team’s kit','If it ever slips onto someone else: ➜ Follow, tap him where he really is, then ⚡ Carry on by itself — it follows him again from there and keeps what was right']},
     {v:'4.64', d:'14 Dec 2026', t:'Thinner shapes', n:['Shape lines and rings are hairline-thin and faded, so you can see the pitch through them']},
     {v:'4.63', d:'14 Dec 2026', t:'Drawing fixes', n:['Shape: the picture no longer shrinks to a thumbnail after the first ring — the squad names sit in one row that scrolls sideways, and the tools sit under the full-size picture','⚡ Follow by itself copes with Veo’s camera panning and zooming, keeps going when a player is blocked for a moment, and looks at him in full detail','A tapped Spotlight is sized for where the player is on the pitch (smaller far away)','A moving spotlight or shape keeps in step with the player while the clip plays, and the mini map is hidden while you draw']},

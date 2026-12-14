@@ -378,7 +378,8 @@ const WEB = 'https://4s45d77rv5dkambo.github.io/HUFC-Season-Planner/win/';
 const sha256 = t => crypto.createHash('sha256').update(typeof t === 'string' ? Buffer.from(t, 'utf8') : t).digest('hex');
 async function webGet(rel) {
   const { net } = require('electron');
-  const r = await net.fetch(WEB + rel + (rel.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now(), { cache: 'no-store' });
+  /* (never waits forever: a check that stalls would stop every later update) */
+  const r = await net.fetch(WEB + rel + (rel.indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout(rel.indexOf('.html') !== -1 ? 180000 : 45000) });
   if (!r.ok) throw new Error(rel + ' ' + r.status);
   return r;
 }
@@ -430,8 +431,8 @@ async function webProgram() {
 }
 let updating = false;
 async function checkPlannerUpdate(manual) {
-  if (updating) return { state: 'busy' };
-  updating = true;
+  if (updating && Date.now() - updating < 5 * 60 * 1000) return { state: 'busy' };
+  updating = Date.now();
   const out = { planner: null, program: null };
   try {
     /* 1. the club website */
