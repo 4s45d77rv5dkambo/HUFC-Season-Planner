@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214113350">
+<meta name="hufc-build" content="20261214114052">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2986,6 +2986,7 @@ button.av-chip:hover{border-color:var(--black);}
 .an-chain-q{font-size:12px; color:#bbb; margin-right:2px;}
 .an-chain-bar .an-who-p{background:#1d1e20; color:#eee; border-color:#3a3b3e;}
 .an-chain-bar .an-who-p.on{background:var(--yellow, #ffd400); color:#000;}
+.an-auto{display:inline-flex; gap:4px; align-items:center;}
 .an-dline{display:inline-flex; border:1px solid #3a3b3e; border-radius:8px; overflow:hidden;}
 .an-dline-b{background:#1d1e20; color:#ddd; border:0; font:inherit; font-size:13px; font-weight:600; padding:6px 10px; cursor:pointer;}
 .an-dline-b + .an-dline-b{border-left:1px solid #3a3b3e;}
@@ -18946,6 +18947,89 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const pt = function(k, j){ return k[1][j] || k[1][k[1].length - 1] || sh.p[j]; };
     return {k:'chain', c:sh.c, z:sh.z, n:sh.n, p:sh.p.map(function(q, j){ const A = pt(a, j), B = pt(b, j), C = pt(c, j), D = pt(d, j); return [cr(A[0], B[0], C[0], D[0]), cr(A[1], B[1], C[1], D[1])]; })};
   }
+  /* ---- following players by itself: each step it looks for the player near where he was, matching his colours
+     (the pixels that aren't grass count most), on a small copy of the frame ---- */
+  let anAutoBusy = false, anAutoStop = false, anAutoSecs = 3;
+  async function anAutoTrack(v, pts, secs, step, onStep){
+    const W0 = v.videoWidth, H0 = v.videoHeight; if(!W0 || !H0) throw new Error('no picture');
+    const WW = 640, HH = Math.round(WW * H0 / W0);
+    const cv = document.createElement('canvas'); cv.width = WW; cv.height = HH; const g = cv.getContext('2d', {willReadFrequently:true});
+    const seek = function(t){ return new Promise(function(res){ let ok = false; const done = function(){ if(ok) return; ok = true; v.removeEventListener('seeked', done); res(); }; v.addEventListener('seeked', done); v.currentTime = t; setTimeout(done, 2000); }); };
+    const grab = function(){ g.drawImage(v, 0, 0, WW, HH); return g.getImageData(0, 0, WW, HH).data; };
+    const t0 = v.currentTime; await seek(t0);
+    let D = grab();
+    const T = pts.map(function(q){
+      const o = {fx:q[0] * WW, fy:q[1] * HH, hp:Math.max(12, q[2] * HH), vx:0, vy:0, lost:false};
+      o.tw = Math.max(8, Math.round(o.hp * 0.5)); o.th = Math.max(12, Math.round(o.hp * 1.05)); o.n = o.tw * o.th;
+      o.at = function(cx, cy){ return [Math.round(cx - o.tw / 2), Math.round(cy - o.hp)]; };
+      o.patch = function(D, x0, y0, out){ let k = 0; for(let y = 0; y < o.th; y++){ const yy = Math.min(HH - 1, Math.max(0, y0 + y)); for(let x = 0; x < o.tw; x++){ const xx = Math.min(WW - 1, Math.max(0, x0 + x)), i = (yy * WW + xx) * 4; out[k++] = D[i]; out[k++] = D[i + 1]; out[k++] = D[i + 2]; } } return out; };
+      const ring = []; for(let a = 0; a < 24; a++){ const x = Math.round(o.fx + Math.cos(a / 24 * 6.283) * o.tw * 1.6), y = Math.round(o.fy - o.hp * 0.5 + Math.sin(a / 24 * 6.283) * o.hp * 0.9); if(x >= 0 && y >= 0 && x < WW && y < HH){ const i = (y * WW + x) * 4; ring.push([D[i], D[i + 1], D[i + 2]]); } }
+      const med = function(j){ const s = ring.map(function(c){ return c[j]; }).sort(function(a, b){ return a - b; }); return s[s.length >> 1] || 0; };
+      const grass = [med(0), med(1), med(2)], b0 = o.at(o.fx, o.fy), base = o.patch(D, b0[0], b0[1], new Float32Array(o.n * 3));
+      o.wt = new Float32Array(o.n * 3);
+      for(let i = 0; i < o.n; i++){ const d = Math.hypot(base[i * 3] - grass[0], base[i * 3 + 1] - grass[1], base[i * 3 + 2] - grass[2]); o.wt[i * 3] = o.wt[i * 3 + 1] = o.wt[i * 3 + 2] = Math.min(1, Math.max(0.05, (d - 25) / 60)); }
+      o.prep = function(a){ let sw = 0, m = 0; for(let i = 0; i < a.length; i++){ sw += o.wt[i]; m += o.wt[i] * a[i]; } m /= sw; let s = 0; for(let i = 0; i < a.length; i++){ a[i] -= m; s += o.wt[i] * a[i] * a[i]; } s = Math.sqrt(s) || 1; for(let i = 0; i < a.length; i++) a[i] /= s; return a; };
+      o.T0 = o.prep(Float32Array.from(base)); o.T = Float32Array.from(o.T0); o.P = new Float32Array(o.n * 3);
+      return o;
+    });
+    const out = []; let lostAt = null;
+    for(let t = t0 + step; t <= t0 + secs + 1e-6; t += step){
+      if(anAutoStop || t > v.duration - 0.05) break;
+      await seek(t); D = grab();
+      T.forEach(function(o){
+        if(o.lost) return;
+        const score = function(cx, cy){ const b = o.at(cx, cy); o.prep(o.patch(D, b[0], b[1], o.P)); let s = 0; for(let i = 0; i < o.P.length; i++) s += o.wt[i] * o.P[i] * o.T[i]; return s; };
+        const px = o.fx + o.vx, py = o.fy + o.vy, rx = Math.max(WW * 0.06, o.tw * 2), ry = Math.max(HH * 0.03, o.hp * 0.35);
+        let best = -2, bx = px, by = py;
+        for(let cy = py - ry; cy <= py + ry; cy += 2) for(let cx = px - rx; cx <= px + rx; cx += 2){ const s = score(cx, cy); if(s > best){ best = s; bx = cx; by = cy; } }
+        const cx0 = bx, cy0 = by;
+        for(let cy = cy0 - 2; cy <= cy0 + 2; cy++) for(let cx = cx0 - 2; cx <= cx0 + 2; cx++){ const s = score(cx, cy); if(s > best){ best = s; bx = cx; by = cy; } }
+        if(best < 0.3){ o.lost = true; if(lostAt == null) lostAt = Math.round((t - t0) * 10) / 10; return; }
+        o.vx = (bx - o.fx) * 0.5; o.vy = (by - o.fy) * 0.3; o.fx = bx; o.fy = by;
+        if(best > 0.7){ const b = o.at(o.fx, o.fy), N = o.prep(o.patch(D, b[0], b[1], new Float32Array(o.n * 3))); for(let i = 0; i < o.T.length; i++) o.T[i] = o.T0[i] * 0.6 + o.T[i] * 0.25 + N[i] * 0.15; o.prep(o.T); }
+      });
+      out.push([Math.round((t - t0) * 100) / 100, T.map(function(o){ return [o.fx / WW, o.fy / HH, (o.fy - o.hp) / HH]; })]);
+      if(onStep) onStep(Math.min(1, (t - t0) / secs));
+      if(T.every(function(o){ return o.lost; })) break;
+    }
+    /* steadier: a lone jump is pulled back between its neighbours, then each point is smoothed a little */
+    for(let j = 0; j < pts.length; j++) for(let c = 0; c < 3; c++){
+      const s = out.map(function(k){ return k[1][j][c]; });
+      for(let i = 1; i < s.length - 1; i++){ const mid = (s[i - 1] + s[i + 1]) / 2; if(Math.abs(s[i] - mid) > 0.03 && Math.abs(s[i - 1] - s[i + 1]) < 0.03) s[i] = mid; }
+      out.forEach(function(k, i){ k[1][j][c] = i > 0 && i < s.length - 1 ? (s[i - 1] + s[i] * 2 + s[i + 1]) / 4 : s[i]; });
+    }
+    return {keys:out, lost:lostAt};
+  }
+  async function anAutoFollow(sh){
+    if(anAutoBusy || !anDMark) return;
+    const secs = Math.max(0.5, Math.min(anAutoSecs, anCpD() - anDMark.t - 0.05));
+    if(secs < 0.5){ showToast('That’s the end of the clip'); return; }
+    const ar = (anCV.videoWidth || 16) / (anCV.videoHeight || 9);
+    const pts = sh.k === 'chain'
+      ? sh.p.map(function(q){ return [q[0], q[1], 0.064 * (0.55 + 0.9 * q[1]) * ar]; })
+      : [[sh.p[0][0], sh.p[0][1], Math.max(0.03, sh.p[0][1] - sh.p[1][1])]];
+    anAutoBusy = true; anAutoStop = false; anCV.pause(); anCpSet(anDMark.t); anShowShapes([]); anRenderDrawBar();
+    const fl = document.getElementById('anFreezeFlag'); fl.hidden = false;
+    let r = null;
+    try{
+      await new Promise(function(res){ setTimeout(res, 300); });
+      r = await anAutoTrack(anCV, pts, secs, 0.1, function(p){ fl.textContent = '⚡ Following ' + (sh.k === 'chain' ? 'the players' : 'him') + ' by itself… ' + Math.round(p * 100) + '%'; });
+    }catch(e){
+      showToast(/secur|taint|cross/i.test(String(e && (e.name + e.message))) ? 'This video can’t be followed by itself here (the planner isn’t allowed to read its pictures) — use ➜ Follow to do it by hand' : 'Couldn’t follow by itself — use ➜ Follow to do it by hand');
+    }
+    anAutoBusy = false;
+    if(r && r.keys.length){
+      if(sh.k === 'chain') sh.f = r.keys.map(function(k){ return [k[0], k[1].map(function(q){ return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; })]; });
+      else sh.f = r.keys.map(function(k){ const q = k[1][0]; return [k[0], Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000, Math.round(q[2] * 1000) / 1000]; });
+      anSave();
+      const got = r.keys[r.keys.length - 1][0];
+      showToast(r.lost != null ? 'Followed for ' + r.lost + 's, then lost ' + (sh.k === 'chain' ? 'a player' : 'him') + ' — play it to check, and use ➜ Follow to carry on by hand' : 'Followed ' + (sh.k === 'chain' ? 'them' : 'him') + ' for ' + (Math.round(got * 10) / 10) + 's — play it to check (➜ Follow to fix any part by hand)');
+    }
+    anCpSet(anDMark.t);
+    fl.textContent = '✏ Drawing at ' + anClock(anDMark.t) + ' — drag on the picture';
+    anShowShapes(anDMark.shapes); anRenderDrawBar();
+    setTimeout(function(){ if(anDMode && anDMark && !anDFol) anShowShapes(anDMark.shapes); }, 300);
+  }
   function anFolLast(sh){ return Array.isArray(sh.f) && sh.f.length ? sh.f[sh.f.length - 1][0] : 0; }
   function anShapeAt(sh, dt, clamp){ return sh.k === 'chain' ? anChainAt(sh, dt, clamp) : anSpotAt(sh, dt, clamp); }
   /* the following spotlights and shapes at a moment of the clip (after their drawing's freeze, while they're followed) */
@@ -19254,6 +19338,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           anDFol = {sh:lastSpot, step:0.5};
           anCpSet(Math.min(anCpD(), anDMark.t + anFolLast(lastSpot) + 0.5)); anFolShow();
         }}) : null,
+        lastSpot ? (function(){
+          const sel = h('select', {class:'an-dhold', 'aria-label':'How long to follow', title:'How long to follow for'}, [1, 2, 3, 4, 5, 6, 8, 10].map(function(n){ return h('option', {value:String(n), text:n + 's', selected:anAutoSecs === n}); }));
+          sel.addEventListener('change', function(){ anAutoSecs = +sel.value; });
+          return h('span', {class:'an-auto'}, sel, h('button', {type:'button', class:'btn btn-small an-fol-btn', text:anAutoBusy ? 'Following…' : '⚡ Follow by itself', disabled:anAutoBusy, title:'The planner follows ' + (lastSpot.k === 'chain' ? 'the players' : 'the player') + ' itself for this long', onclick:function(){ anAutoFollow(lastSpot); }}));
+        })() : null,
         h('button', {type:'button', class:'btn btn-small', text:'↶ Undo', disabled:!anDMark.shapes.length, onclick:function(){ anDMark.shapes.pop(); anSave(); anShowShapes(anDMark.shapes); anRenderDrawBar(); }}),
         h('button', {type:'button', class:'btn btn-small', text:'Clear', disabled:!anDMark.shapes.length, onclick:function(){ anDMark.shapes = []; anSave(); anShowShapes([]); anRenderDrawBar(); }}),
         h('button', {type:'button', class:'btn btn-small btn-primary', text:'Done', onclick:anDrawDone}));
@@ -19285,6 +19374,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function anDrawDone(){
     if(!anDMode) return;
+    if(anAutoBusy){ anAutoStop = true; return; }
     if(anDChain){ if(anDChain.p.length < 2 && anDMark) anDMark.shapes.splice(anDMark.shapes.indexOf(anDChain), 1); anDChain = null; anSave(); }
     anDFolDrag = null;
     if(anDFol){ anDFol = null; anCpSet(anDMark.t); }
@@ -21327,6 +21417,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.62', d:'14 Dec 2026', t:'Follow by itself', n:['After putting a Spotlight on a player (or a Shape on a group), pick how long — 1 to 10 seconds — and tap ⚡ Follow by itself: the planner follows the player(s) through the clip itself, and the spotlight or shape moves with them when it plays','If it loses a player (blocked, off the picture) it says when, and you can carry on or fix any part with ➜ Follow by hand']},
     {v:'4.61', d:'14 Dec 2026', t:'Shape', n:['Drawing on a clip has a new Shape tool: tap each player’s feet in turn — each gets a ring on the grass, joined to the last by a line; tap the first one again (or Close shape) to close it and shade the inside, or Finish shape to leave it as a chain','Under it, tap who each ring is and their number and name show above them (optional)','➜ Follow makes the shape move with the players: the clip moves on half a second (or 1 or 2), you drag the rings of the players who moved, then Next ▶ … When the clip plays it freezes on the shape, then the rings and lines glide with the players','It comes out in shared clips and pre-game clips like the other drawings']},
     {v:'4.60', d:'14 Dec 2026', t:'Box and Spotlight', n:['Drawing on a clip has two new tools: Box — drag from corner to corner for a lightly shaded box (a zone, a gap, an overload), with solid or dotted lines — and Spotlight — drag from a player’s feet up to their head (or just tap their feet) and the rest of the picture dims around them, with a cone of light coming down on them, like Veo’s','Spotlight → ➜ Follow: the spotlight moves with the player — tap their feet, the clip moves on half a second (or 1 or 2), tap again… When the clip plays it freezes on the drawing, then the spotlight glides from spot to spot with the player','All of it comes out in shared clips and pre-game clips, like the other drawings']},
     {v:'4.59', d:'14 Dec 2026', t:'Fixes', n:['Pre-game boards: + Add picture lets you choose several pictures at once again','Results: a game with no score typed in on its lineup now takes the score from its match video (marked “from video”), so it counts in the record, goals and form','Player stats → Training attendance: a modified player shows the blue Modified tag instead of Available','Help: The basics no longer has an empty space under its heading']},
