@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214100633">
+<meta name="hufc-build" content="20261214112833">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2980,6 +2980,13 @@ button.av-chip:hover{border-color:var(--black);}
 @media (max-width:480px){ .av-seg.av-seg4{grid-template-columns:repeat(2, 1fr);} }
 .av-seg button.av-mod.on{background:#1d6fc4; border-color:#1d6fc4; color:#fff;}
 .av-mod-sub[hidden]{display:none;}
+.an-ctl .an-dhold, .an-draw-bar .an-dhold{background:#1d1e20; color:#fff; height:auto;}   /* (the Freeze and Follow choosers were white on white) */
+.an-dline{display:inline-flex; border:1px solid #3a3b3e; border-radius:8px; overflow:hidden;}
+.an-dline-b{background:#1d1e20; color:#ddd; border:0; font:inherit; font-size:13px; font-weight:600; padding:6px 10px; cursor:pointer;}
+.an-dline-b + .an-dline-b{border-left:1px solid #3a3b3e;}
+.an-dline-b.on{background:var(--yellow, #ffd400); color:#000;}
+.an-fol-tip{font-size:13px; font-weight:600; color:var(--yellow, #ffd400); padding:0 4px;}
+.an-fol-btn{border-color:var(--yellow, #ffd400) !important;}
 span.av-chip{cursor:default;}
 
 /* the change-status window */
@@ -18901,8 +18908,33 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function anCpD(){ return anCpLen || anCV.duration || 0; }
   function anCpSet(t){ anCV.currentTime = anCpOff + Math.max(0, Math.min(anCpD(), t)); }
   const AN_DRAW_COLOURS = ['#ffd400', '#ffffff', '#ff3b30', '#22d3ee'];
-  const AN_DRAW_TOOLS = [['run', 'Run'], ['pass', 'Pass'], ['dribble', 'Dribble'], ['shoot', 'Shot'], ['area', 'Area'], ['ring', 'Ring'], ['text', 'Text']];
-  const AN_DRAW_ICONS = {"run": "<svg viewBox=\"0 0 24 24\"><line x1=\"3\" y1=\"18\" x2=\"15.63\" y2=\"8.34\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/><path d=\"M20,5 L16.66,11.33 L16.64,7.57 L13.01,6.57 Z\" fill=\"currentColor\"/></svg>", "pass": "<svg viewBox=\"0 0 24 24\"><line x1=\"3\" y1=\"18\" x2=\"15.63\" y2=\"8.34\" stroke=\"currentColor\" stroke-width=\"2\" stroke-dasharray=\"3,2.5\" stroke-linecap=\"round\"/><path d=\"M20,5 L16.66,11.33 L16.64,7.57 L13.01,6.57 Z\" fill=\"currentColor\"/></svg>", "dribble": "<svg viewBox=\"0 0 24 24\"><path d=\"M3,18 C4.5,19 5.8,16.8 5.6,15 C5.4,13.2 7.2,13 8.6,14 C10,15 11.2,13.5 10.9,11.6 C10.7,10 12.5,10.1 13.6,9.6 L16.4,7.6\" stroke=\"currentColor\" stroke-width=\"1.6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20,4.8 L16.72,11.16 L16.67,7.4 L13.03,6.43 Z\" fill=\"currentColor\"/></svg>", "shoot": "<svg viewBox=\"0 0 24 24\"><path d=\"M3.82,19.07 L15.97,9.78 M2.18,16.93 L14.33,7.63\" stroke=\"currentColor\" stroke-width=\"1.3\" fill=\"none\"/><path d=\"M20,5 L16.66,11.33 L16.64,7.57 L13.01,6.57 Z\" fill=\"currentColor\"/></svg>", "area": "<svg viewBox=\"0 0 24 24\"><path d=\"M4,8 L13,4 L20,9 L17,18 L6,17 Z\" fill=\"currentColor\" fill-opacity=\".3\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-dasharray=\"3,2\" stroke-linejoin=\"round\"/></svg>", "ring": "<svg viewBox=\"0 0 24 24\"><ellipse cx=\"12\" cy=\"13\" rx=\"8\" ry=\"5.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>", "text": "<svg viewBox=\"0 0 24 24\"><path d=\"M5,6 H19 M12,6 V19\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\"/></svg>"};
+  const AN_DRAW_TOOLS = [['run', 'Run'], ['pass', 'Pass'], ['dribble', 'Dribble'], ['shoot', 'Shot'], ['area', 'Area'], ['box', 'Box'], ['ring', 'Ring'], ['spot', 'Spotlight'], ['text', 'Text']];
+  /* (two-point tools: drag from one corner to the other; Spotlight: from the player's feet up to their head — or just tap their feet) */
+  const AN_DRAW_2PT = {ring:1, box:1, spot:1};
+  let anSpotN = 0;
+  /* Follow (a Spotlight that moves with the player): the spots tapped after the drawing's moment, kept on the shape as
+     f:[[seconds after the drawing, x of the feet, y of the feet, y of the head]...] — it glides between them (smoothly) */
+  let anDBoxDot = false;   /* Box: dotted lines (else solid) */
+  let anDFol = null, anFolOn = false;   /* following: {sh, step}; a following spotlight on screen */
+  function anSpotKeys(sh){ return [[0, sh.p[0][0], sh.p[0][1], sh.p[1][1]]].concat(Array.isArray(sh.f) ? sh.f : []); }
+  function anSpotAt(sh, dt, clamp){
+    const K = anSpotKeys(sh), last = K[K.length - 1][0];
+    if(dt < 0 || (!clamp && dt > last + 0.04)) return null;
+    dt = Math.min(dt, last);
+    let i = 0; while(i < K.length - 2 && K[i + 1][0] < dt) i++;
+    const a = K[Math.max(0, i - 1)], b = K[i], c = K[Math.min(K.length - 1, i + 1)], d = K[Math.min(K.length - 1, i + 2)];
+    const u = c[0] > b[0] ? Math.max(0, Math.min(1, (dt - b[0]) / (c[0] - b[0]))) : 0;
+    const cr = function(j){ const p0 = a[j], p1 = b[j], p2 = c[j], p3 = d[j]; return 0.5 * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u); };
+    const x = cr(1), y = cr(2), hy = cr(3);
+    return {k:'spot', c:sh.c, p:[[x, y], [x, hy]]};
+  }
+  /* the following spotlights at a moment of the clip (after their drawing's freeze, while the player is followed) */
+  function anFollowAt(marks, t){
+    const out = [];
+    (marks || []).forEach(function(m){ if(m.t > t + 0.02) return; (m.shapes || []).forEach(function(sh){ if(sh.k === 'spot' && Array.isArray(sh.f) && sh.f.length){ const s = anSpotAt(sh, t - m.t); if(s) out.push(s); } }); });
+    return out;
+  }
+  const AN_DRAW_ICONS = {"box": "<svg viewBox=\"0 0 24 24\"><rect x=\"4\" y=\"6\" width=\"16\" height=\"12\" rx=\"1\" fill=\"currentColor\" fill-opacity=\".3\" stroke=\"currentColor\" stroke-width=\"1.8\"/></svg>", "spot": "<svg viewBox=\"0 0 24 24\"><path d=\"M10,2 L14,2 L18,17 L6,17 Z\" fill=\"currentColor\" fill-opacity=\".28\"/><ellipse cx=\"12\" cy=\"18.5\" rx=\"6.5\" ry=\"2.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"1.9\" fill=\"currentColor\"/><path d=\"M12,12 V16.6\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>", "run": "<svg viewBox=\"0 0 24 24\"><line x1=\"3\" y1=\"18\" x2=\"15.63\" y2=\"8.34\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"/><path d=\"M20,5 L16.66,11.33 L16.64,7.57 L13.01,6.57 Z\" fill=\"currentColor\"/></svg>", "pass": "<svg viewBox=\"0 0 24 24\"><line x1=\"3\" y1=\"18\" x2=\"15.63\" y2=\"8.34\" stroke=\"currentColor\" stroke-width=\"2\" stroke-dasharray=\"3,2.5\" stroke-linecap=\"round\"/><path d=\"M20,5 L16.66,11.33 L16.64,7.57 L13.01,6.57 Z\" fill=\"currentColor\"/></svg>", "dribble": "<svg viewBox=\"0 0 24 24\"><path d=\"M3,18 C4.5,19 5.8,16.8 5.6,15 C5.4,13.2 7.2,13 8.6,14 C10,15 11.2,13.5 10.9,11.6 C10.7,10 12.5,10.1 13.6,9.6 L16.4,7.6\" stroke=\"currentColor\" stroke-width=\"1.6\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M20,4.8 L16.72,11.16 L16.67,7.4 L13.03,6.43 Z\" fill=\"currentColor\"/></svg>", "shoot": "<svg viewBox=\"0 0 24 24\"><path d=\"M3.82,19.07 L15.97,9.78 M2.18,16.93 L14.33,7.63\" stroke=\"currentColor\" stroke-width=\"1.3\" fill=\"none\"/><path d=\"M20,5 L16.66,11.33 L16.64,7.57 L13.01,6.57 Z\" fill=\"currentColor\"/></svg>", "area": "<svg viewBox=\"0 0 24 24\"><path d=\"M4,8 L13,4 L20,9 L17,18 L6,17 Z\" fill=\"currentColor\" fill-opacity=\".3\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-dasharray=\"3,2\" stroke-linejoin=\"round\"/></svg>", "ring": "<svg viewBox=\"0 0 24 24\"><ellipse cx=\"12\" cy=\"13\" rx=\"8\" ry=\"5.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/></svg>", "text": "<svg viewBox=\"0 0 24 24\"><path d=\"M5,6 H19 M12,6 V19\" stroke=\"currentColor\" stroke-width=\"2.6\" stroke-linecap=\"round\"/></svg>"};
   const anCV = document.getElementById('anClipVid'), anDrawSvg = document.getElementById('anDraw'), anStage = document.getElementById('anCpStage');
   let anDC = null, anDMode = false, anDMark = null, anDTool = 'run', anDColour = AN_DRAW_COLOURS[0], anDLive = null, anDLast = 0, anDFreeze = null, anDRaf = 0;
   function anMarks(c){ if(!Array.isArray(c.marks)) c.marks = []; return c.marks; }
@@ -18968,6 +19000,20 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     if(sh.k === 'area'){ if(px.length < 3) return null; return {path:anSmooth(px.concat([px[0]])) + ' Z', fill:true, lw:lw * 0.8, line:px}; }
     if(sh.k === 'text'){ if(!sh.s) return null; return {text:sh.s, x:px[0][0], y:px[0][1], size:Math.max(14, w / 26)}; }
+    if(sh.k === 'box'){
+      if(px.length < 2) return null;
+      const x0 = Math.min(px[0][0], px[1][0]), y0 = Math.min(px[0][1], px[1][1]);
+      return {box:[x0, y0, Math.max(6, Math.abs(px[1][0] - px[0][0])), Math.max(6, Math.abs(px[1][1] - px[0][1]))], lw:lw * 0.9};
+    }
+    if(sh.k === 'spot'){
+      if(px.length < 2) return null;
+      /* p[0]: the player's feet, p[1]: the top of their head */
+      const fx = px[0][0], fy = px[0][1], hgt = Math.max(w / 30, Math.abs(fy - px[1][1]));
+      const cx = fx, cy = fy - hgt * 0.48, ry = hgt * 1.0, rx = Math.max(hgt * 0.62, ry * 0.66);
+      /* the cone: from a narrow top above the frame down to an ellipse of light on the ground around their feet */
+      const brx = hgt * 0.5, bry = hgt * 0.15, ty = Math.max(-h * 0.05, fy - hgt * 6), tw = hgt * 0.07;
+      return {spot:{cx:cx, cy:cy, rx:rx, ry:ry, fx:fx, fy:fy, brx:brx, bry:bry, ty:ty, tw:tw}, lw:lw, w:w, h:h};
+    }
     if(sh.k === 'ring'){
       if(px.length < 2) return null;
       const cx = (px[0][0] + px[1][0]) / 2, cy = (px[0][1] + px[1][1]) / 2, rx = Math.max(6, Math.abs(px[1][0] - px[0][0]) / 2), ry = Math.max(4, Math.abs(px[1][1] - px[0][1]) / 2);
@@ -18982,6 +19028,40 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(P.text){
       const t = mk('text', {x:P.x, y:P.y, fill:sh.c, stroke:'rgba(0,0,0,.8)', 'stroke-width':P.size / 6, 'paint-order':'stroke', 'font-size':P.size, 'font-weight':'800', 'font-family':"'Barlow', system-ui, sans-serif", 'dominant-baseline':'middle', 'stroke-linejoin':'round'});
       t.textContent = P.text;
+      return g;
+    }
+    if(P.box){
+      const b = P.box;
+      const dash = sh.d ? (P.lw * 0.1).toFixed(1) + ' ' + (P.lw * 2.2).toFixed(1) : null;
+      mk('rect', {x:b[0], y:b[1], width:b[2], height:b[3], fill:sh.c, 'fill-opacity':'0.14', stroke:'none'});
+      mk('rect', Object.assign({x:b[0], y:b[1], width:b[2], height:b[3], fill:'none', stroke:'rgba(0,0,0,.45)', 'stroke-width':P.lw * 2, 'stroke-linejoin':'round', 'stroke-linecap':'round'}, dash ? {'stroke-dasharray':dash} : {}));
+      mk('rect', Object.assign({x:b[0], y:b[1], width:b[2], height:b[3], fill:'none', stroke:sh.c, 'stroke-width':P.lw, 'stroke-linejoin':'round', 'stroke-linecap':'round'}, dash ? {'stroke-dasharray':dash} : {}));
+      return g;
+    }
+    if(P.spot){
+      const s = P.spot, id = 'anSpot' + (++anSpotN);
+      /* everything else goes darker (softly) and a beam of light comes down on the player */
+      const defs = mk('defs', {});
+      const gr = document.createElementNS(NS, 'radialGradient');
+      gr.setAttribute('id', id); gr.setAttribute('gradientUnits', 'userSpaceOnUse'); gr.setAttribute('cx', s.cx); gr.setAttribute('cy', s.cy); gr.setAttribute('r', s.ry * 1.6);
+      gr.setAttribute('gradientTransform', 'translate(' + s.cx + ' ' + s.cy + ') scale(' + (s.rx / s.ry) + ' 1) translate(' + (-s.cx) + ' ' + (-s.cy) + ')');
+      [[0, 0], [0.58, 0], [1, 0.58]].forEach(function(st){ const e = document.createElementNS(NS, 'stop'); e.setAttribute('offset', st[0]); e.setAttribute('stop-color', '#000'); e.setAttribute('stop-opacity', st[1]); gr.appendChild(e); });
+      defs.appendChild(gr);
+      mk('rect', {x:-2, y:-2, width:P.w + 4, height:P.h + 4, fill:'url(#' + id + ')'});
+      /* the cone of light: fading out towards the top */
+      const lg = document.createElementNS(NS, 'linearGradient');
+      lg.setAttribute('id', id + 'c'); lg.setAttribute('gradientUnits', 'userSpaceOnUse'); lg.setAttribute('x1', 0); lg.setAttribute('y1', s.ty); lg.setAttribute('x2', 0); lg.setAttribute('y2', s.fy + s.bry);
+      [[0, 0], [0.55, 0.1], [1, 0.26]].forEach(function(st){ const e = document.createElementNS(NS, 'stop'); e.setAttribute('offset', st[0]); e.setAttribute('stop-color', '#fff'); e.setAttribute('stop-opacity', st[1]); lg.appendChild(e); });
+      defs.appendChild(lg);
+      const f = function(n){ return n.toFixed(1); };
+      mk('path', {d:'M' + f(s.fx - s.tw) + ',' + f(s.ty) + ' L' + f(s.fx + s.tw) + ',' + f(s.ty) + ' L' + f(s.fx + s.brx) + ',' + f(s.fy) + ' A' + f(s.brx) + ',' + f(s.bry) + ' 0 0 1 ' + f(s.fx - s.brx) + ',' + f(s.fy) + ' Z', fill:'url(#' + id + 'c)'});
+      /* the pool of light on the ground */
+      const pg = document.createElementNS(NS, 'radialGradient');
+      pg.setAttribute('id', id + 'p'); pg.setAttribute('gradientUnits', 'userSpaceOnUse'); pg.setAttribute('cx', s.fx); pg.setAttribute('cy', s.fy); pg.setAttribute('r', s.brx);
+      pg.setAttribute('gradientTransform', 'translate(' + s.fx + ' ' + s.fy + ') scale(1 ' + (s.bry / s.brx) + ') translate(' + (-s.fx) + ' ' + (-s.fy) + ')');
+      [[0, 0.34], [0.75, 0.2], [1, 0.05]].forEach(function(st){ const e = document.createElementNS(NS, 'stop'); e.setAttribute('offset', st[0]); e.setAttribute('stop-color', '#fff'); e.setAttribute('stop-opacity', st[1]); pg.appendChild(e); });
+      defs.appendChild(pg);
+      mk('ellipse', {cx:s.fx, cy:s.fy, rx:s.brx, ry:s.bry, fill:'url(#' + id + 'p)', stroke:'#fff', 'stroke-opacity':'0.35', 'stroke-width':Math.max(1, P.lw * 0.35)});
       return g;
     }
     if(P.ellipse){
@@ -19007,6 +19087,33 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       g.font = '800 ' + P.size + "px 'Barlow', system-ui, sans-serif"; g.textBaseline = 'middle';
       g.lineWidth = P.size / 3; g.strokeStyle = 'rgba(0,0,0,.8)'; g.strokeText(P.text, P.x, P.y);
       g.fillStyle = sh.c; g.fillText(P.text, P.x, P.y);
+      g.restore(); return;
+    }
+    if(P.box){
+      const b = P.box;
+      g.globalAlpha = 0.14; g.fillStyle = sh.c; g.fillRect(b[0], b[1], b[2], b[3]); g.globalAlpha = 1;
+      g.lineJoin = 'round'; g.lineCap = 'round'; if(sh.d) g.setLineDash([P.lw * 0.1, P.lw * 2.2]);
+      g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = P.lw * 2; g.strokeRect(b[0], b[1], b[2], b[3]);
+      g.strokeStyle = sh.c; g.lineWidth = P.lw; g.strokeRect(b[0], b[1], b[2], b[3]); g.setLineDash([]);
+      g.restore(); return;
+    }
+    if(P.spot){
+      const s = P.spot, k = s.rx / s.ry;
+      g.save(); g.translate(s.cx, s.cy); g.scale(k, 1);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, s.ry * 1.6);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.58, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.58)');
+      g.fillStyle = gr; g.fillRect((-s.cx - 2) / k, -s.cy - 2, (P.w + 4) / k, P.h + 4);
+      g.restore();
+      const lg = g.createLinearGradient(0, s.ty, 0, s.fy + s.bry);
+      lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.55, 'rgba(255,255,255,0.1)'); lg.addColorStop(1, 'rgba(255,255,255,0.26)');
+      g.beginPath(); g.moveTo(s.fx - s.tw, s.ty); g.lineTo(s.fx + s.tw, s.ty); g.lineTo(s.fx + s.brx, s.fy); g.ellipse(s.fx, s.fy, s.brx, s.bry, 0, 0, Math.PI, false); g.closePath();
+      g.fillStyle = lg; g.fill();
+      g.save(); g.translate(s.fx, s.fy); g.scale(1, s.bry / s.brx);
+      const pgr = g.createRadialGradient(0, 0, 0, 0, 0, s.brx);
+      pgr.addColorStop(0, 'rgba(255,255,255,0.34)'); pgr.addColorStop(0.75, 'rgba(255,255,255,0.2)'); pgr.addColorStop(1, 'rgba(255,255,255,0.05)');
+      g.beginPath(); g.arc(0, 0, s.brx, 0, Math.PI * 2); g.fillStyle = pgr; g.fill();
+      g.restore();
+      g.beginPath(); g.ellipse(s.fx, s.fy, s.brx, s.bry, 0, 0, Math.PI * 2); g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = Math.max(1, P.lw * 0.35); g.stroke();
       g.restore(); return;
     }
     if(P.ellipse){
@@ -19054,7 +19161,25 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       }));
       const hold = h('select', {class:'an-dhold', 'aria-label':'How long it stays frozen', title:'How long the clip stays frozen here'}, [2, 3, 4, 6, 8, 12].map(function(n){ return h('option', {value:String(n), text:'Freeze ' + n + 's', selected:anDMark.hold === n}); }));
       hold.addEventListener('change', function(){ anDMark.hold = +hold.value; anSave(); });
-      bar.append(tools, cols, hold,
+      if(anDFol){
+        const n = (anDFol.sh.f || []).length;
+        const stepSel = h('select', {class:'an-dhold', 'aria-label':'How far each step moves on', title:'How far the clip moves on after each tap'}, [0.5, 1, 2].map(function(s){ return h('option', {value:String(s), text:'Every ' + s + 's', selected:anDFol.step === s}); }));
+        stepSel.addEventListener('change', function(){ anDFol.step = +stepSel.value; });
+        bar.append(h('span', {class:'an-fol-tip', text:'Follow: tap the player’s feet — the clip moves on after each tap · ' + n + (n === 1 ? ' spot' : ' spots') + ' · ' + anClock(anCpT())}), stepSel,
+          h('button', {type:'button', class:'btn btn-small', text:'↶ Back', disabled:!n, onclick:function(){ anDFol.sh.f.pop(); if(!anDFol.sh.f.length) delete anDFol.sh.f; anSave(); const K = anSpotKeys(anDFol.sh); anCpSet(anDMark.t + K[K.length - 1][0] + anDFol.step); anFolShow(); }}),
+          h('button', {type:'button', class:'btn btn-small', text:'Skip ▶', title:'Move on without a spot here', onclick:function(){ anCpSet(Math.min(anCpD(), anCpT() + anDFol.step)); anFolShow(); }}),
+          h('button', {type:'button', class:'btn btn-small btn-primary', text:'Finish following', onclick:function(){ anDFol = null; anCpSet(anDMark.t); document.getElementById('anFreezeFlag').textContent = '✏ Drawing at ' + anClock(anDMark.t) + ' — drag on the picture'; anShowShapes(anDMark.shapes); anRenderDrawBar(); setTimeout(function(){ if(anDMode && anDMark) anShowShapes(anDMark.shapes); }, 250); }}));
+        return;
+      }
+      const boxLine = anDTool === 'box' ? h('div', {class:'an-dline', role:'group', 'aria-label':'Box lines'}, [[false, 'Solid'], [true, 'Dotted']].map(function(o){
+        return h('button', {type:'button', class:'an-dline-b' + (anDBoxDot === o[0] ? ' on' : ''), text:o[1], 'aria-pressed':String(anDBoxDot === o[0]), onclick:function(){ anDBoxDot = o[0]; anRenderDrawBar(); }});
+      })) : null;
+      const lastSpot = anDMark.shapes.length && anDMark.shapes[anDMark.shapes.length - 1].k === 'spot' ? anDMark.shapes[anDMark.shapes.length - 1] : null;
+      bar.append(tools, cols, boxLine, hold,
+        lastSpot ? h('button', {type:'button', class:'btn btn-small an-fol-btn', text:(lastSpot.f && lastSpot.f.length ? '➜ Follow (' + lastSpot.f.length + ' spots)' : '➜ Follow'), title:'Make the spotlight follow this player: tap their feet as the clip moves on', onclick:function(){
+          anDFol = {sh:lastSpot, step:0.5};
+          const K = anSpotKeys(lastSpot); anCpSet(Math.min(anCpD(), anDMark.t + K[K.length - 1][0] + 0.5)); anFolShow();
+        }}) : null,
         h('button', {type:'button', class:'btn btn-small', text:'↶ Undo', disabled:!anDMark.shapes.length, onclick:function(){ anDMark.shapes.pop(); anSave(); anShowShapes(anDMark.shapes); anRenderDrawBar(); }}),
         h('button', {type:'button', class:'btn btn-small', text:'Clear', disabled:!anDMark.shapes.length, onclick:function(){ anDMark.shapes = []; anSave(); anShowShapes([]); anRenderDrawBar(); }}),
         h('button', {type:'button', class:'btn btn-small btn-primary', text:'Done', onclick:anDrawDone}));
@@ -19086,6 +19211,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function anDrawDone(){
     if(!anDMode) return;
+    if(anDFol){ anDFol = null; anCpSet(anDMark.t); }
     const tb = anStage.querySelector('.an-text-in'); if(tb) tb.blur();
     anDMode = false; anStage.classList.remove('drawing');
     document.getElementById('anFreezeFlag').hidden = true;
@@ -19101,21 +19227,43 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   anDrawSvg.addEventListener('pointerdown', function(e){
     if(!anDMode) return;
     e.preventDefault();
+    if(anDFol){
+      const q = anPt(e), sh = anDFol.sh, K = anSpotKeys(sh), prev = K[K.length - 1], dt = Math.round((anCpT() - anDMark.t) * 100) / 100;
+      if(dt <= prev[0] + 0.01){ showToast('Move the clip on first (Skip ▶), then tap the player’s feet'); return; }
+      if(!Array.isArray(sh.f)) sh.f = [];
+      const ht = Math.max(0.02, prev[2] - prev[3]);
+      sh.f.push([dt, Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000, Math.round(Math.max(0, q[1] - ht) * 1000) / 1000]);
+      anSave();
+      if(anCpT() + 0.05 >= anCpD()){ anFolShow(); showToast('That’s the end of the clip · tap Finish following'); return; }
+      anCpSet(Math.min(anCpD(), anCpT() + anDFol.step)); anFolShow();
+      return;
+    }
     if(anDTool === 'text'){ anTextBox(anPt(e)); return; }
     try{ anDrawSvg.setPointerCapture(e.pointerId); }catch(x){}
     const q = anPt(e); anDLive = {k:anDTool, c:anDColour, p:[q, q]};
+    if(anDTool === 'box' && anDBoxDot) anDLive.d = 1;
     anShowShapes(anDMark.shapes);
   });
   anDrawSvg.addEventListener('pointermove', function(e){
     if(!anDMode || !anDLive) return;
     const q = anPt(e);
-    if(anDLive.k === 'ring') anDLive.p[1] = q; else anDLive.p.push(q);
+    if(AN_DRAW_2PT[anDLive.k]) anDLive.p[1] = q; else anDLive.p.push(q);
     anShowShapes(anDMark.shapes);
   });
+  function anFolShow(){
+    if(!anDFol) return;
+    const sh = anDFol.sh, dt = anCpT() - anDMark.t;
+    const s = anSpotAt(sh, dt, true);
+    anShowShapes(s ? [s] : []); anRenderDrawBar();
+    const fl = document.getElementById('anFreezeFlag'); fl.hidden = false; fl.textContent = '➜ Following · tap the player’s feet at ' + anClock(anCpT());
+    anCV.addEventListener('seeked', function once(){ anCV.removeEventListener('seeked', once); if(anDFol && anDFol.sh === sh){ const s2 = anSpotAt(sh, anCpT() - anDMark.t, true); anShowShapes(s2 ? [s2] : []); anRenderDrawBar(); } });
+  }
   function anPtrEnd(){
     if(!anDMode || !anDLive) return;
     const sh = anDLive; anDLive = null;
-    if(sh.k !== 'ring'){ const r = anPicRect(); sh.p = anThin(sh.p.map(function(q){ return [q[0] * r.w, q[1] * r.h]; }), 9).map(function(q){ return [q[0] / r.w, q[1] / r.h]; }); }
+    /* a Spotlight from a tap: a player of the usual height above where you tapped */
+    if(sh.k === 'spot' && Math.hypot(sh.p[0][0] - sh.p[1][0], sh.p[0][1] - sh.p[1][1]) <= 0.02) sh.p = [sh.p[0], [sh.p[0][0], Math.max(0, sh.p[0][1] - 0.13)]];
+    if(!AN_DRAW_2PT[sh.k]){ const r = anPicRect(); sh.p = anThin(sh.p.map(function(q){ return [q[0] * r.w, q[1] * r.h]; }), 9).map(function(q){ return [q[0] / r.w, q[1] / r.h]; }); }
     const a = sh.p[0], b = sh.p[sh.p.length - 1], big = Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.02 || sh.p.length > 4;
     if(big){ sh.p = sh.p.map(function(q){ return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; }); anDMark.shapes.push(sh); anSave(); }
     anShowShapes(anDMark.shapes); anRenderDrawBar();
@@ -19163,6 +19311,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         return;
       }
       anDLast = Math.max(anDLast, t);
+      const fol = anFollowAt(anMarks(anDC), t);
+      if(fol.length || anFolOn){ anFolOn = fol.length > 0; anShowShapes(fol); }
       anDRaf = requestAnimationFrame(step);
     };
     anDRaf = requestAnimationFrame(step);
@@ -19274,6 +19424,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const paint = function(){
       g.drawImage(v, 0, 0, W, H);
       if(frozen) frozen.shapes.forEach(function(sh){ anCanvasShape(g, sh, W, H); });
+      else anFollowAt(marks, v.currentTime).forEach(function(sh){ anCanvasShape(g, sh, W, H); });
       if(MT){ try{ g.save(); g.translate(mx, my); g.scale(mw / 210, mw / 210); anMapPaint(g, MT, c.start + v.currentTime); }catch(e){} g.restore(); }
       const now = performance.now(); elapsed += (now - lastNow) / 1000; lastNow = now;
       bar.style.width = Math.min(100, elapsed / total * 100).toFixed(1) + '%';
@@ -21068,6 +21219,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.60', d:'14 Dec 2026', t:'Box and Spotlight', n:['Drawing on a clip has two new tools: Box — drag from corner to corner for a lightly shaded box (a zone, a gap, an overload), with solid or dotted lines — and Spotlight — drag from a player’s feet up to their head (or just tap their feet) and the rest of the picture dims around them, with a cone of light coming down on them, like Veo’s','Spotlight → ➜ Follow: the spotlight moves with the player — tap their feet, the clip moves on half a second (or 1 or 2), tap again… When the clip plays it freezes on the drawing, then the spotlight glides from spot to spot with the player','All of it comes out in shared clips and pre-game clips, like the other drawings']},
     {v:'4.59', d:'14 Dec 2026', t:'Fixes', n:['Pre-game boards: + Add picture lets you choose several pictures at once again','Results: a game with no score typed in on its lineup now takes the score from its match video (marked “from video”), so it counts in the record, goals and form','Player stats → Training attendance: a modified player shows the blue Modified tag instead of Available','Help: The basics no longer has an empty space under its heading']},
     {v:'4.58', d:'14 Dec 2026', t:'Veo match page', n:['Match video → Video link: pasting the game’s Veo match page (app.veo.co/matches/…) when the video came from a Veo download keeps the download link and uses the match page for Veo stats']},
     {v:'4.57', d:'14 Dec 2026', t:'Calendar stays put', n:['Season calendar: changing something (an opponent, home or away, a session, a day) no longer jumps you down to a later week — it stays on the week you were on']},
