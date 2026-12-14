@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261215101121">
+<meta name="hufc-build" content="20261215101448">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -21609,6 +21609,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.70', d:'15 Dec 2026', t:'Lineup title page', n:['Present (pre-games): a board showing a matchday lineup gets its own title page too — Matchday · lineup, the board’s name, and who you’re playing with the formation']},
     {v:'4.69', d:'15 Dec 2026', t:'Phase title pages', n:['Present (pre-games and analysis): each phase of play, transition and set piece gets its own title page before its boards — the crest, what kind of phase it is, its name in big letters and a line about it (your Message, if the board has one)','Boards in a row from the same phase share one title page, listing them']},
     {v:'4.68', d:'15 Dec 2026', t:'Coaches waiting', n:['A coach only shows under Waiting for you if they’ve asked for a team they don’t already have — Kristian asking for the U23s he already has no longer does','Opening a coach like that keeps all the teams they have (it no longer picks just the one they asked for)']},
     {v:'4.67', d:'15 Dec 2026', t:'Analysis boards', n:['Each board in a match analysis is just a Notes box to write in and the clips — no pitch or players, including boards you add','Notes show on the board when you Present']},
@@ -24142,10 +24143,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* ---------- v4.69: a title page for each phase of play ---------- */
   /* which phase a board is in (each set piece is its own: corners, goal kicks, throw-ins…) */
-  function pgSecKey(d){ const p = clean(d && d.phase); return !p ? '' : /^(ip\d|press|mid|low|win|lose)$/.test(p) ? p : p + '|' + String(clean(d.name) || '').toLowerCase(); }
+  function pgSecKey(d){ if(d && d.lineup && !d.showDiagram) return 'lineup'; const p = clean(d && d.phase); return !p ? '' : /^(ip\d|press|mid|low|win|lose)$/.test(p) ? p : p + '|' + String(clean(d.name) || '').toLowerCase(); }
   function pgSecStart(j){ const D = state.drills, k = pgSecKey(D[j]); if(!k) return false; return j === 0 || pgSecKey(D[j - 1]) !== k; }
   /* what to call the phase: from its usual name (or the board's) — e.g. "Pressure (OP - 1st Phase)" → Out of possession · 1st phase / Pressure */
   function pgSecInfo(d){
+    /* a matchday lineup: who we're playing and how we line up */
+    if(d.lineup && !d.showDiagram){
+      let form = '';
+      try{ const L = pgLineupGet(d.lineup); const P = L && L.periods && (L.periods[d.lineup.half | 0] || L.periods[0]); if(P) form = luFormLabel(P.formation); }catch(e){}
+      const opp = clean(state.meta.opponent);
+      return {kick:'Matchday · lineup', big:clean(d.name) || 'Starting lineup', sub:[opp ? 'v ' + opp : '', form].filter(Boolean).join('  ·  ')};
+    }
     const std = (PG_BOARDS.filter(function(b){ return b[0] === d.phase; })[0] || PG_EXTRA.filter(function(b){ return b[0] === d.phase; })[0] || [])[1];
     const desc = (PG_BOARDS.filter(function(b){ return b[0] === d.phase; })[0] || [])[2] || '';
     const name = std && /^(ip\d|press|mid|low|win|lose)$/.test(d.phase) ? std : (clean(d.name) || std || '');
