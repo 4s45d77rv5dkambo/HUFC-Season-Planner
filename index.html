@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261215073149">
+<meta name="hufc-build" content="20261215101121">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3673,6 +3673,16 @@ body.doc-analysis .pg-show-video video{max-height:46vh;}
 .pg-ts-vs{color:var(--yellow); font-size:.62em; vertical-align:.18em; letter-spacing:.08em;}
 .pg-ts-plan{font-family:'Barlow Condensed', sans-serif; font-weight:600; font-size:clamp(18px, 3vh, 28px); letter-spacing:.14em; text-transform:uppercase; color:var(--yellow);}
 .pg-ts-info{font-size:clamp(16px, 2.6vh, 24px); color:#c3c5c8;}
+/* v4.69: a phase of play's title page */
+.pg-show .pg-show-body.pg-sec{gap:clamp(10px, 2.2vh, 24px);}
+.pg-sec-crest{width:clamp(70px, 13vh, 130px); height:auto; filter:drop-shadow(0 6px 18px rgba(0,0,0,.45)); margin-bottom:clamp(4px, 1.5vh, 16px);}
+.pg-sec-kick{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:clamp(18px, 3.2vh, 30px); letter-spacing:.18em; text-transform:uppercase; color:var(--yellow); display:flex; align-items:center; gap:18px;}
+.pg-sec-kick::before, .pg-sec-kick::after{content:''; width:clamp(30px, 6vw, 90px); height:3px; border-radius:2px; background:var(--yellow);}
+.pg-sec-big{margin:0; max-width:1300px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:clamp(48px, min(10vw, 16vh), 150px); line-height:.95; text-transform:uppercase; letter-spacing:.02em; color:#fff;}
+.pg-sec-sub{font-size:clamp(18px, 3vh, 28px); color:#c3c5c8; max-width:1000px; white-space:pre-wrap;}
+.pg-sec-list{list-style:none; margin:clamp(6px, 2vh, 20px) 0 0; padding:0; display:flex; flex-wrap:wrap; justify-content:center; gap:10px 14px;}
+.pg-sec-list li{display:flex; align-items:center; gap:10px; padding:8px 16px 8px 8px; border:1px solid rgba(255,255,255,.18); border-radius:999px; font-size:clamp(15px, 2.2vh, 20px); color:#fff;}
+.pg-sec-no{display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--yellow); color:var(--black); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:17px;}
 @media (max-width:760px){ .pg-ts-logos{gap:16px;} .pg-ts-logo{width:min(34vw, 150px); height:min(34vw, 150px);} .pg-show .pg-show-body.pg-ts{min-height:60vh;} }
 .pg-show-nav{border:none; background:var(--yellow); color:var(--black); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:20px; letter-spacing:.04em;
   text-transform:uppercase; padding:10px 22px; border-radius:10px; cursor:pointer; min-width:110px;}
@@ -21599,6 +21609,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.69', d:'15 Dec 2026', t:'Phase title pages', n:['Present (pre-games and analysis): each phase of play, transition and set piece gets its own title page before its boards — the crest, what kind of phase it is, its name in big letters and a line about it (your Message, if the board has one)','Boards in a row from the same phase share one title page, listing them']},
     {v:'4.68', d:'15 Dec 2026', t:'Coaches waiting', n:['A coach only shows under Waiting for you if they’ve asked for a team they don’t already have — Kristian asking for the U23s he already has no longer does','Opening a coach like that keeps all the teams they have (it no longer picks just the one they asked for)']},
     {v:'4.67', d:'15 Dec 2026', t:'Analysis boards', n:['Each board in a match analysis is just a Notes box to write in and the clips — no pitch or players, including boards you add','Notes show on the board when you Present']},
     {v:'4.66', d:'14 Dec 2026', t:'Clip player fits the window', n:['An open clip’s picture is sized so its play bar and Draw button stay on screen','Removing a clip’s drawings now updates “✏ drawn” in the clips list straight away','Windows program 1.6.26: an update check that stalls no longer stops later updates coming in']},
@@ -23943,10 +23954,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
 
   /* ---------- Present: one board at a time, big, to show the players ---------- */
-  let pgShowAt = 0, pgShowEl = null;
+  let pgShowAt = 0, pgShowEl = null, pgShowSec = false;   /* (pgShowSec: showing the title page of pgShowAt's phase, before its first board) */
   function pgPresent(i){
     syncBoards();
     if(!state.drills.length) return;
+    pgShowSec = false;
     pgShowAt = i ? Math.max(0, Math.min(state.drills.length - 1, i)) : -1 - anaExtras().length;   /* the title slide (and before the boards, an analysis's stats and maps) */
     if(!pgShowEl){
       pgShowEl = h('div', {class:'pg-show', role:'dialog', 'aria-modal':'true', 'aria-label':'Present to players'});
@@ -24119,10 +24131,62 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* moving between slides: the old one eases out and the new one eases in from the side you're heading */
   let pgShowT = 0;
   function pgShowGo(step){
-    const n = state.drills.length, j = pgShowAt + step;
+    const n = state.drills.length;
+    /* each phase of play gets its own title page, before its first board */
+    if(step > 0 && pgShowSec){ pgShowSec = false; pgShowSwap(1); return; }
+    if(step < 0 && !pgShowSec && pgShowAt >= 0 && pgSecStart(pgShowAt)){ pgShowSec = true; pgShowSwap(-1); return; }
+    const j = pgShowAt + step;
     if(j < -1 - anaExtras().length || j >= n) return;
-    pgShowAt = j;
+    pgShowAt = j; pgShowSec = step > 0 && pgSecStart(j);
     pgShowSwap(step > 0 ? 1 : -1);
+  }
+  /* ---------- v4.69: a title page for each phase of play ---------- */
+  /* which phase a board is in (each set piece is its own: corners, goal kicks, throw-ins…) */
+  function pgSecKey(d){ const p = clean(d && d.phase); return !p ? '' : /^(ip\d|press|mid|low|win|lose)$/.test(p) ? p : p + '|' + String(clean(d.name) || '').toLowerCase(); }
+  function pgSecStart(j){ const D = state.drills, k = pgSecKey(D[j]); if(!k) return false; return j === 0 || pgSecKey(D[j - 1]) !== k; }
+  /* what to call the phase: from its usual name (or the board's) — e.g. "Pressure (OP - 1st Phase)" → Out of possession · 1st phase / Pressure */
+  function pgSecInfo(d){
+    const std = (PG_BOARDS.filter(function(b){ return b[0] === d.phase; })[0] || PG_EXTRA.filter(function(b){ return b[0] === d.phase; })[0] || [])[1];
+    const desc = (PG_BOARDS.filter(function(b){ return b[0] === d.phase; })[0] || [])[2] || '';
+    const name = std && /^(ip\d|press|mid|low|win|lose)$/.test(d.phase) ? std : (clean(d.name) || std || '');
+    let m = name.match(/^(.*?)\s*\((IP|OP)\s*[-–]\s*(\d)\w*\s*phase\)\s*$/i);
+    if(m) return {kick:(m[2].toUpperCase() === 'IP' ? 'In possession' : 'Out of possession') + ' · ' + m[3] + ({1:'st', 2:'nd', 3:'rd'}[m[3]] || 'th') + ' phase', big:m[1], sub:desc};
+    m = name.match(/^(.*?)\s*\((IP|OP)\s*>\s*(IP|OP)\)\s*$/i);
+    if(m) return {kick:'Transition · ' + m[2].toUpperCase() + ' > ' + m[3].toUpperCase(), big:m[1], sub:desc || (m[2].toUpperCase() === 'IP' ? 'The moment we lose the ball' : 'The moment we win the ball')};
+    /* set pieces: a line for each */
+    const SP = {'corners – attacking':'Our corners', 'corners – defending':'Defending their corners', 'free kicks – attacking':'Our free kicks', 'free kicks – defending':'Defending their free kicks',
+      'goal kicks':'Restarting from our goal kicks', 'kick-off':'How we start and restart the game', 'throw-ins':'Our throw-ins', 'penalties':'Taking and saving penalties'};
+    const spSub = desc || SP[name.toLowerCase().replace(/\s*-\s*/, ' – ').replace(/kick – off/, 'kick-off').replace(/throw – ins/, 'throw-ins')] || '';
+    m = name.match(/^(.*?)\s*[–-]\s*(attacking|defending)\s*$/i);
+    if(m) return {kick:'Set piece · ' + m[2], big:m[1], sub:spSub};
+    if(/^(sp-|cor-|pen)/.test(d.phase)) return {kick:'Set piece', big:name, sub:spSub};
+    return {kick:'Phase of play', big:name, sub:desc};
+  }
+  function pgShowSection(){
+    pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
+    pgShowEl.innerHTML = '';
+    const D = state.drills, n = D.length, d = D[pgShowAt], info = pgSecInfo(d);
+    /* the boards in this phase (one after another) */
+    const mine = []; for(let j = pgShowAt; j < n && pgSecKey(D[j]) === pgSecKey(d); j++) mine.push(j);
+    const big = document.querySelector('img.crest');
+    const crest = (big && big.src) || luLogoFor('Heidelberg United');
+    const msg = clean(d.focus) || info.sub;
+    pgShowEl.append(
+      h('div', {class:'pg-show-top pg-ts-top'},
+        h('div', {class:'pg-show-title'}, h('span', {class:'pg-show-names'}, h('span', {class:'pg-show-plan pg-ts-head', text:isAna() ? 'Analysis' : 'Pre-game'}), sessionName(state) ? h('span', {class:'pg-show-board', text:sessionName(state)}) : null)),
+        h('div', {class:'pg-show-count', text:(pgShowAt + 1) + ' / ' + n}),
+        h('button', {type:'button', class:'pg-show-x', title:'Close (Esc)', 'aria-label':'Close', text:'✕', onclick:pgShowClose})),
+      h('div', {class:'pg-show-body pg-ts pg-sec'},
+        crest ? h('img', {class:'pg-sec-crest', src:crest, alt:''}) : null,
+        h('div', {class:'pg-sec-kick', text:info.kick}),
+        h('h1', {class:'pg-sec-big', text:info.big}),
+        msg ? h('div', {class:'pg-sec-sub', text:msg}) : null,
+        mine.length > 1 ? h('ol', {class:'pg-sec-list'}, mine.map(function(j){ return h('li', null, h('span', {class:'pg-sec-no', text:String(j + 1)}), h('span', {text:clean(D[j].name) || 'Board ' + (j + 1)})); })) : null),
+      h('div', {class:'pg-show-foot'},
+        h('button', {type:'button', class:'pg-show-nav', text:'‹ Back', onclick:function(){ pgShowGo(-1); }}),
+        h('div'),
+        h('button', {type:'button', class:'pg-show-nav', text:'Next ›', onclick:function(){ pgShowGo(1); }}))
+    );
   }
   /* the new slide is built unseen, then old and new move together (old out, new in) */
   let pgShowSeq = 0;
@@ -24171,6 +24235,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(pgShowAnim){ pgShowAnim.stop(); pgShowAnim = null; }
     if(pgShowAt < 0){ const ex = anaExtras(), k = pgShowAt + ex.length; if(k >= 0 && ex[k]){ anaShowExtra(ex[k]); return; } }
     if(pgShowAt < 0){ pgShowTitle(); return; }
+    if(pgShowSec){ pgShowSection(); return; }
     const d = state.drills[pgShowAt], n = state.drills.length;
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
     pgShowEl.innerHTML = '';
