@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214114052">
+<meta name="hufc-build" content="20261214134703">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2982,7 +2982,14 @@ button.av-chip:hover{border-color:var(--black);}
 .av-mod-sub[hidden]{display:none;}
 .an-ctl .an-dhold, .an-draw-bar .an-dhold{background:#1d1e20; color:#fff; height:auto;}   /* (the Freeze and Follow choosers were white on white) */
 .an-chain-bar{display:flex; flex-wrap:wrap; gap:6px; align-items:center; width:100%;}
-.an-chain-who{display:flex; flex-wrap:wrap; gap:4px; align-items:center;}
+.an-chain-who{display:flex; flex-wrap:nowrap; gap:4px; align-items:center; width:100%; overflow-x:auto; scrollbar-width:thin; padding-bottom:2px;}   /* (one row that scrolls sideways: the picture stays big) */
+.an-chain-who > *{flex:none;}
+/* v4.63: an open clip keeps its full-size picture — the drawing tools sit under it (the panel grows) instead of squashing it */
+.an-video-wrap:has(> .an-clip-player:not([hidden])){aspect-ratio:auto; display:block; height:auto;}
+.an-video-wrap:has(> .an-clip-player:not([hidden])) > :is(#anVideo, #anEmpty){display:none !important;}
+.an-clip-player:not(:fullscreen):not(.an-full){position:relative; inset:auto;}
+.an-clip-player:not(:fullscreen):not(.an-full) .an-cp-stage{flex:none; aspect-ratio:16/9;}
+.an-video-wrap:has(.an-cp-stage.drawing) .an-minimap{display:none !important;}   /* (the mini map would cover the picture you're drawing on) */
 .an-chain-q{font-size:12px; color:#bbb; margin-right:2px;}
 .an-chain-bar .an-who-p{background:#1d1e20; color:#eee; border-color:#3a3b3e;}
 .an-chain-bar .an-who-p.on{background:var(--yellow, #ffd400); color:#000;}
@@ -18947,51 +18954,120 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const pt = function(k, j){ return k[1][j] || k[1][k[1].length - 1] || sh.p[j]; };
     return {k:'chain', c:sh.c, z:sh.z, n:sh.n, p:sh.p.map(function(q, j){ const A = pt(a, j), B = pt(b, j), C = pt(c, j), D = pt(d, j); return [cr(A[0], B[0], C[0], D[0]), cr(A[1], B[1], C[1], D[1])]; })};
   }
-  /* ---- following players by itself: each step it looks for the player near where he was, matching his colours
-     (the pixels that aren't grass count most), on a small copy of the frame ---- */
+  /* ---- following players by itself (v4.63): Veo's camera pans and zooms, so each step it first works out how far the
+     whole picture moved (a small grey copy of the frame), then looks for each player near where the camera took him,
+     at full sharpness around him, matching his colours (the pixels that aren't grass count most) ---- */
   let anAutoBusy = false, anAutoStop = false, anAutoSecs = 3;
   async function anAutoTrack(v, pts, secs, step, onStep){
     const W0 = v.videoWidth, H0 = v.videoHeight; if(!W0 || !H0) throw new Error('no picture');
-    const WW = 640, HH = Math.round(WW * H0 / W0);
-    const cv = document.createElement('canvas'); cv.width = WW; cv.height = HH; const g = cv.getContext('2d', {willReadFrequently:true});
     const seek = function(t){ return new Promise(function(res){ let ok = false; const done = function(){ if(ok) return; ok = true; v.removeEventListener('seeked', done); res(); }; v.addEventListener('seeked', done); v.currentTime = t; setTimeout(done, 2000); }); };
-    const grab = function(){ g.drawImage(v, 0, 0, WW, HH); return g.getImageData(0, 0, WW, HH).data; };
-    const t0 = v.currentTime; await seek(t0);
-    let D = grab();
+    /* the camera */
+    const GW = 192, GH = Math.max(36, Math.round(GW * H0 / W0)), gq = W0 / GW;
+    const gc = document.createElement('canvas'); gc.width = GW; gc.height = GH; const gg = gc.getContext('2d', {willReadFrequently:true});
+    const half = function(L){ const w = L.w >> 1, h = L.h >> 1, o = new Float32Array(w * h); for(let y = 0; y < h; y++) for(let x = 0; x < w; x++){ const i = 2 * y * L.w + 2 * x; o[y * w + x] = (L.a[i] + L.a[i + 1] + L.a[i + L.w] + L.a[i + L.w + 1]) / 4; } return {a:o, w:w, h:h}; };
+    const camGrab = function(){ gg.drawImage(v, 0, 0, GW, GH); const d = gg.getImageData(0, 0, GW, GH).data, a = new Float32Array(GW * GH); for(let i = 0, j = 0; j < a.length; i += 4, j++) a[j] = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; const l0 = {a:a, w:GW, h:GH}, l1 = half(l0); return [l0, l1, half(l1)]; };
+    /* how different B is from A if a spot at p in A is at c + s (p − c) + d in B (the corner logo, which never moves, left out) */
+    const diff = function(A, B, dx, dy, s){
+      const w = A.w, h = A.h, cx = w / 2, cy = h / 2; let t = 0, n = 0;
+      for(let y = 1; y < h - 1; y++){
+        const yy = Math.round(cy + s * (y - cy) + dy); if(yy < 0 || yy >= h) continue;
+        for(let x = 1; x < w - 1; x++){
+          if(y > h * 0.82 && x > w * 0.78) continue;
+          const xx = Math.round(cx + s * (x - cx) + dx); if(xx < 0 || xx >= w) continue;
+          t += Math.abs(A.a[y * w + x] - B.a[yy * w + xx]); n++;
+        }
+      }
+      return n > w * h * 0.35 ? t / n : 1e9;
+    };
+    const camMove = function(P, Q){
+      let best = 1e9, bx = 0, by = 0, bs = 1;
+      for(let dy = -7; dy <= 7; dy++) for(let dx = -14; dx <= 14; dx++){ const e = diff(P[2], Q[2], dx, dy, 1); if(e < best){ best = e; bx = dx; by = dy; } }
+      for(let l = 1; l >= 0; l--){
+        bx *= 2; by *= 2; const x0 = bx, y0 = by; best = 1e9;
+        const S = l ? [1] : [0.95, 0.975, 1, 1.025, 1.05];
+        S.forEach(function(s){ for(let dy = y0 - 1; dy <= y0 + 1; dy++) for(let dx = x0 - 1; dx <= x0 + 1; dx++){ const e = diff(P[l], Q[l], dx, dy, s); if(e < best){ best = e; bx = dx; by = dy; bs = s; } } });
+      }
+      if(Math.abs(bs - 1) > 0.001){
+        /* (a finer look at the zoom) */
+        const x0 = bx, y0 = by, s0 = bs;
+        [s0 - 0.0125, s0 + 0.0125].forEach(function(s){ for(let dy = y0 - 1; dy <= y0 + 1; dy++) for(let dx = x0 - 1; dx <= x0 + 1; dx++){ const e = diff(P[0], Q[0], dx, dy, s); if(e < best){ best = e; bx = dx; by = dy; bs = s; } } });
+      }
+      /* in the video's own pixels: a spot at X goes to W0/2 + s (X − W0/2) + dx */
+      return {s:bs, dx:bx * gq, dy:by * gq};
+    };
+    /* each player: worked on at a size where he's about 36 pixels tall */
+    const cv = document.createElement('canvas'), g = cv.getContext('2d', {willReadFrequently:true});
+    const crop = function(sx, sy, sw, sh, k){
+      sx = Math.max(0, Math.min(W0 - 4, sx)); sy = Math.max(0, Math.min(H0 - 4, sy)); sw = Math.max(4, Math.min(W0 - sx, sw)); sh = Math.max(4, Math.min(H0 - sy, sh));
+      const w = Math.max(4, Math.round(sw * k)), h = Math.max(4, Math.round(sh * k));
+      if(cv.width < w) cv.width = w; if(cv.height < h) cv.height = h;
+      g.drawImage(v, sx, sy, sw, sh, 0, 0, w, h);
+      return {d:g.getImageData(0, 0, w, h).data, w:w, h:h, sx:sx, sy:sy, k:w / sw, ky:h / sh};
+    };
+    const SZ = 36, PEN = 0.03;
     const T = pts.map(function(q){
-      const o = {fx:q[0] * WW, fy:q[1] * HH, hp:Math.max(12, q[2] * HH), vx:0, vy:0, lost:false};
-      o.tw = Math.max(8, Math.round(o.hp * 0.5)); o.th = Math.max(12, Math.round(o.hp * 1.05)); o.n = o.tw * o.th;
-      o.at = function(cx, cy){ return [Math.round(cx - o.tw / 2), Math.round(cy - o.hp)]; };
-      o.patch = function(D, x0, y0, out){ let k = 0; for(let y = 0; y < o.th; y++){ const yy = Math.min(HH - 1, Math.max(0, y0 + y)); for(let x = 0; x < o.tw; x++){ const xx = Math.min(WW - 1, Math.max(0, x0 + x)), i = (yy * WW + xx) * 4; out[k++] = D[i]; out[k++] = D[i + 1]; out[k++] = D[i + 2]; } } return out; };
-      const ring = []; for(let a = 0; a < 24; a++){ const x = Math.round(o.fx + Math.cos(a / 24 * 6.283) * o.tw * 1.6), y = Math.round(o.fy - o.hp * 0.5 + Math.sin(a / 24 * 6.283) * o.hp * 0.9); if(x >= 0 && y >= 0 && x < WW && y < HH){ const i = (y * WW + x) * 4; ring.push([D[i], D[i + 1], D[i + 2]]); } }
+      const o = {fx:q[0] * W0, fy:q[1] * H0, hp:Math.max(10, q[2] * H0), vx:0, vy:0, lost:false, miss:0, seen:null};
+      o.tw = Math.max(8, Math.round(SZ * 0.5)); o.th = Math.round(SZ * 1.05); o.n = o.tw * o.th;
+      /* the patch of crop C whose feet are at (cx, cy) in C's pixels */
+      o.patch = function(C, cx, cy, out){ const x0 = Math.round(cx - o.tw / 2), y0 = Math.round(cy - SZ); let k = 0; for(let y = 0; y < o.th; y++){ const yy = Math.min(C.h - 1, Math.max(0, y0 + y)); for(let x = 0; x < o.tw; x++){ const xx = Math.min(C.w - 1, Math.max(0, x0 + x)), i = (yy * C.w + xx) * 4; out[k++] = C.d[i]; out[k++] = C.d[i + 1]; out[k++] = C.d[i + 2]; } } return out; };
+      o.around = function(px, py, rx, ry){ const k = SZ / o.hp; return crop(px - rx - o.hp * 0.4, py - o.hp * 1.1 - ry, 2 * rx + o.hp * 0.8, o.hp * 1.25 + 2 * ry, k); };
+      return o;
+    });
+    const t0 = v.currentTime; await seek(t0);
+    let cam = camGrab();
+    T.forEach(function(o){
+      const C = o.around(o.fx, o.fy, o.hp * 0.8, o.hp * 0.5), cx = (o.fx - C.sx) * C.k, cy = (o.fy - C.sy) * C.ky;
+      const ring = []; for(let a = 0; a < 32; a++){ const x = Math.round(cx + Math.cos(a / 32 * 6.283) * SZ * 0.75), y = Math.round(cy - SZ * 0.5 + Math.sin(a / 32 * 6.283) * SZ * 0.8); if(x >= 0 && y >= 0 && x < C.w && y < C.h){ const i = (y * C.w + x) * 4; ring.push([C.d[i], C.d[i + 1], C.d[i + 2]]); } }
       const med = function(j){ const s = ring.map(function(c){ return c[j]; }).sort(function(a, b){ return a - b; }); return s[s.length >> 1] || 0; };
-      const grass = [med(0), med(1), med(2)], b0 = o.at(o.fx, o.fy), base = o.patch(D, b0[0], b0[1], new Float32Array(o.n * 3));
+      const grass = [med(0), med(1), med(2)], base = o.patch(C, cx, cy, new Float32Array(o.n * 3));
       o.wt = new Float32Array(o.n * 3);
       for(let i = 0; i < o.n; i++){ const d = Math.hypot(base[i * 3] - grass[0], base[i * 3 + 1] - grass[1], base[i * 3 + 2] - grass[2]); o.wt[i * 3] = o.wt[i * 3 + 1] = o.wt[i * 3 + 2] = Math.min(1, Math.max(0.05, (d - 25) / 60)); }
       o.prep = function(a){ let sw = 0, m = 0; for(let i = 0; i < a.length; i++){ sw += o.wt[i]; m += o.wt[i] * a[i]; } m /= sw; let s = 0; for(let i = 0; i < a.length; i++){ a[i] -= m; s += o.wt[i] * a[i] * a[i]; } s = Math.sqrt(s) || 1; for(let i = 0; i < a.length; i++) a[i] /= s; return a; };
       o.T0 = o.prep(Float32Array.from(base)); o.T = Float32Array.from(o.T0); o.P = new Float32Array(o.n * 3);
-      return o;
     });
+    /* the best match for player o in crop C, looking every `st` pixels within (rx, ry) of (px, py) (crop pixels) */
+    const look = function(o, C, px, py, rx, ry, st){
+      /* (a match far from where he should be counts for less: a teammate in the same kit nearby mustn't take over) */
+      const score = function(cx, cy){ o.prep(o.patch(C, cx, cy, o.P)); let s = 0; for(let i = 0; i < o.P.length; i++) s += o.wt[i] * o.P[i] * o.T[i]; const ex = (cx - px) / (SZ * 0.35), ey = (cy - py) / (SZ * 0.25); return s - PEN * (ex * ex + ey * ey); };
+      let best = -2, bx = px, by = py;
+      for(let cy = py - ry; cy <= py + ry; cy += st) for(let cx = px - rx; cx <= px + rx; cx += st){ const s = score(cx, cy); if(s > best){ best = s; bx = cx; by = cy; } }
+      const x0 = bx, y0 = by;
+      for(let cy = y0 - st + 1; cy <= y0 + st - 1; cy++) for(let cx = x0 - st + 1; cx <= x0 + st - 1; cx++){ const s = score(cx, cy); if(s > best){ best = s; bx = cx; by = cy; } }
+      const ex = (bx - px) / (SZ * 0.35), ey = (by - py) / (SZ * 0.25);
+      return {s:best + PEN * (ex * ex + ey * ey), a:best, x:bx, y:by};
+    };
     const out = []; let lostAt = null;
     for(let t = t0 + step; t <= t0 + secs + 1e-6; t += step){
       if(anAutoStop || t > v.duration - 0.05) break;
-      await seek(t); D = grab();
+      await seek(t);
+      const cam2 = camGrab(), mv = camMove(cam, cam2); cam = cam2;
       T.forEach(function(o){
-        if(o.lost) return;
-        const score = function(cx, cy){ const b = o.at(cx, cy); o.prep(o.patch(D, b[0], b[1], o.P)); let s = 0; for(let i = 0; i < o.P.length; i++) s += o.wt[i] * o.P[i] * o.T[i]; return s; };
-        const px = o.fx + o.vx, py = o.fy + o.vy, rx = Math.max(WW * 0.06, o.tw * 2), ry = Math.max(HH * 0.03, o.hp * 0.35);
-        let best = -2, bx = px, by = py;
-        for(let cy = py - ry; cy <= py + ry; cy += 2) for(let cx = px - rx; cx <= px + rx; cx += 2){ const s = score(cx, cy); if(s > best){ best = s; bx = cx; by = cy; } }
-        const cx0 = bx, cy0 = by;
-        for(let cy = cy0 - 2; cy <= cy0 + 2; cy++) for(let cx = cx0 - 2; cx <= cx0 + 2; cx++){ const s = score(cx, cy); if(s > best){ best = s; bx = cx; by = cy; } }
-        if(best < 0.3){ o.lost = true; if(lostAt == null) lostAt = Math.round((t - t0) * 10) / 10; return; }
-        o.vx = (bx - o.fx) * 0.5; o.vy = (by - o.fy) * 0.3; o.fx = bx; o.fy = by;
-        if(best > 0.7){ const b = o.at(o.fx, o.fy), N = o.prep(o.patch(D, b[0], b[1], new Float32Array(o.n * 3))); for(let i = 0; i < o.T.length; i++) o.T[i] = o.T0[i] * 0.6 + o.T[i] * 0.25 + N[i] * 0.15; o.prep(o.T); }
+        /* where the camera took him, plus how he was moving */
+        const cfx = W0 / 2 + mv.s * (o.fx - W0 / 2) + mv.dx, cfy = H0 / 2 + mv.s * (o.fy - H0 / 2) + mv.dy;
+        o.hp *= mv.s; o.vx *= mv.s; o.vy *= mv.s;
+        if(o.lost){ o.fx = cfx; o.fy = cfy; return; }   /* (lost: just moves with the camera) */
+        const px = cfx + o.vx, py = cfy + o.vy;
+        const rx = o.hp * (0.55 + 0.25 * Math.min(4, o.miss)), ry = o.hp * (0.3 + 0.12 * Math.min(4, o.miss));
+        const C = o.around(px, py, rx, ry);
+        const r = look(o, C, (px - C.sx) * C.k, (py - C.sy) * C.ky, Math.round(rx * C.k), Math.round(ry * C.ky), 2);
+        if(r.s < (o.miss ? 0.55 : 0.45)){
+          /* can't see him clearly (blocked by someone, or turned): carry him on the way he was going for up to 1½ seconds */
+          o.miss++; o.fx = px; o.fy = py; o.vx *= 0.8; o.vy *= 0.8;
+          if(o.miss > Math.round(1.5 / step)){ o.lost = true; if(lostAt == null) lostAt = Math.round((t - t0 - o.miss * step) * 10) / 10; }
+        }
+        else {
+        o.miss = 0; o.seen = out.length;
+        const nx = C.sx + r.x / C.k, ny = C.sy + r.y / C.ky;
+        o.vx = (nx - cfx) * 0.6; o.vy = (ny - cfy) * 0.4; o.fx = nx; o.fy = ny;
+        if(r.s > 0.7){ const N = o.prep(o.patch(C, r.x, r.y, new Float32Array(o.n * 3))); for(let i = 0; i < o.T.length; i++) o.T[i] = o.T0[i] * 0.55 + o.T[i] * 0.3 + N[i] * 0.15; o.prep(o.T); }
+        }
       });
-      out.push([Math.round((t - t0) * 100) / 100, T.map(function(o){ return [o.fx / WW, o.fy / HH, (o.fy - o.hp) / HH]; })]);
+      out.push([Math.round((t - t0) * 100) / 100, T.map(function(o){ return [o.fx / W0, o.fy / H0, (o.fy - o.hp) / H0]; })]);
       if(onStep) onStep(Math.min(1, (t - t0) / secs));
       if(T.every(function(o){ return o.lost; })) break;
     }
+    /* one player who was lost: stop where he was last seen */
+    if(T.length === 1 && T[0].lost) out.length = (T[0].seen == null ? -1 : T[0].seen) + 1;
     /* steadier: a lone jump is pulled back between its neighbours, then each point is smoothed a little */
     for(let j = 0; j < pts.length; j++) for(let c = 0; c < 3; c++){
       const s = out.map(function(k){ return k[1][j][c]; });
@@ -19000,13 +19076,14 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     return {keys:out, lost:lostAt};
   }
+  /* how tall a player usually is (0–1 of the picture's height) with his feet at y: further away (higher up) is smaller */
+  function anHpAt(y){ return Math.max(0.035, Math.min(0.2, 0.42 * y - 0.135)); }
   async function anAutoFollow(sh){
     if(anAutoBusy || !anDMark) return;
     const secs = Math.max(0.5, Math.min(anAutoSecs, anCpD() - anDMark.t - 0.05));
     if(secs < 0.5){ showToast('That’s the end of the clip'); return; }
-    const ar = (anCV.videoWidth || 16) / (anCV.videoHeight || 9);
     const pts = sh.k === 'chain'
-      ? sh.p.map(function(q){ return [q[0], q[1], 0.064 * (0.55 + 0.9 * q[1]) * ar]; })
+      ? sh.p.map(function(q){ return [q[0], q[1], anHpAt(q[1])]; })
       : [[sh.p[0][0], sh.p[0][1], Math.max(0.03, sh.p[0][1] - sh.p[1][1])]];
     anAutoBusy = true; anAutoStop = false; anCV.pause(); anCpSet(anDMark.t); anShowShapes([]); anRenderDrawBar();
     const fl = document.getElementById('anFreezeFlag'); fl.hidden = false;
@@ -19459,8 +19536,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     if(!anDMode || !anDLive) return;
     const sh = anDLive; anDLive = null;
-    /* a Spotlight from a tap: a player of the usual height above where you tapped */
-    if(sh.k === 'spot' && Math.hypot(sh.p[0][0] - sh.p[1][0], sh.p[0][1] - sh.p[1][1]) <= 0.02) sh.p = [sh.p[0], [sh.p[0][0], Math.max(0, sh.p[0][1] - 0.13)]];
+    /* a Spotlight from a tap: a player of the usual height for that part of the pitch above where you tapped */
+    if(sh.k === 'spot' && Math.hypot(sh.p[0][0] - sh.p[1][0], sh.p[0][1] - sh.p[1][1]) <= 0.02) sh.p = [sh.p[0], [sh.p[0][0], Math.max(0, Math.round((sh.p[0][1] - anHpAt(sh.p[0][1])) * 1000) / 1000)]];
     if(!AN_DRAW_2PT[sh.k]){ const r = anPicRect(); sh.p = anThin(sh.p.map(function(q){ return [q[0] * r.w, q[1] * r.h]; }), 9).map(function(q){ return [q[0] / r.w, q[1] / r.h]; }); }
     const a = sh.p[0], b = sh.p[sh.p.length - 1], big = Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.02 || sh.p.length > 4;
     if(big){ sh.p = sh.p.map(function(q){ return [Math.round(q[0] * 1000) / 1000, Math.round(q[1] * 1000) / 1000]; }); anDMark.shapes.push(sh); anSave(); }
@@ -19490,6 +19567,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* playing: freeze at each drawing, show it, then carry on */
   let anDFreezeT = 0;
+  /* the moment of the frame actually on screen (a moving spotlight or shape keeps right with the player, even while the camera pans) */
+  let anVfT = -1;
+  if(anCV.requestVideoFrameCallback){ const vf = function(now, md){ anVfT = md.mediaTime; anCV.requestVideoFrameCallback(vf); }; anCV.requestVideoFrameCallback(vf); }
   function anDWatch(){
     cancelAnimationFrame(anDRaf);
     const step = function(){
@@ -19509,7 +19589,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         return;
       }
       anDLast = Math.max(anDLast, t);
-      const fol = anFollowAt(anMarks(anDC), t);
+      const fol = anFollowAt(anMarks(anDC), anVfT >= 0 && Math.abs(anVfT - anCV.currentTime) < 0.3 ? anVfT - anCpOff : t);
       if(fol.length || anFolOn){ anFolOn = fol.length > 0; anShowShapes(fol); }
       anDRaf = requestAnimationFrame(step);
     };
@@ -21417,6 +21497,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.63', d:'14 Dec 2026', t:'Drawing fixes', n:['Shape: the picture no longer shrinks to a thumbnail after the first ring — the squad names sit in one row that scrolls sideways, and the tools sit under the full-size picture','⚡ Follow by itself copes with Veo’s camera panning and zooming, keeps going when a player is blocked for a moment, and looks at him in full detail','A tapped Spotlight is sized for where the player is on the pitch (smaller far away)','A moving spotlight or shape keeps in step with the player while the clip plays, and the mini map is hidden while you draw']},
     {v:'4.62', d:'14 Dec 2026', t:'Follow by itself', n:['After putting a Spotlight on a player (or a Shape on a group), pick how long — 1 to 10 seconds — and tap ⚡ Follow by itself: the planner follows the player(s) through the clip itself, and the spotlight or shape moves with them when it plays','If it loses a player (blocked, off the picture) it says when, and you can carry on or fix any part with ➜ Follow by hand']},
     {v:'4.61', d:'14 Dec 2026', t:'Shape', n:['Drawing on a clip has a new Shape tool: tap each player’s feet in turn — each gets a ring on the grass, joined to the last by a line; tap the first one again (or Close shape) to close it and shade the inside, or Finish shape to leave it as a chain','Under it, tap who each ring is and their number and name show above them (optional)','➜ Follow makes the shape move with the players: the clip moves on half a second (or 1 or 2), you drag the rings of the players who moved, then Next ▶ … When the clip plays it freezes on the shape, then the rings and lines glide with the players','It comes out in shared clips and pre-game clips like the other drawings']},
     {v:'4.60', d:'14 Dec 2026', t:'Box and Spotlight', n:['Drawing on a clip has two new tools: Box — drag from corner to corner for a lightly shaded box (a zone, a gap, an overload), with solid or dotted lines — and Spotlight — drag from a player’s feet up to their head (or just tap their feet) and the rest of the picture dims around them, with a cone of light coming down on them, like Veo’s','Spotlight → ➜ Follow: the spotlight moves with the player — tap their feet, the clip moves on half a second (or 1 or 2), tap again… When the clip plays it freezes on the drawing, then the spotlight glides from spot to spot with the player','All of it comes out in shared clips and pre-game clips, like the other drawings']},
