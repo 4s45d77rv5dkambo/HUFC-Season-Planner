@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214142256">
+<meta name="hufc-build" content="20261215072907">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3661,7 +3661,8 @@ body:not(.doc-analysis) #anaStats{display:none !important;}
 .ana-show-bars .ana-track{height:10px;} .ana-show-bars .ana-track i.us{background:var(--yellow);} .ana-show-bars .ana-track i.them{background:#55585c;}
 @media (max-width:600px){ .ana-score .ana-team, .ana-show-score .ana-team{white-space:normal; overflow:visible; font-size:clamp(14px, 4.4vw, 20px); line-height:1.05;} .ana-score b, .ana-show-score b{font-size:clamp(28px, 10vw, 40px); padding:4px 12px;} }
 @media (max-width:760px){ .pg-ts:has(.ana-show-bars) .pg-ts-logos{gap:14px;} .pg-ts:has(.ana-show-bars) .pg-ts-logo{width:min(24vw, 110px); height:min(24vw, 110px);} .pg-ts:has(.ana-show-bars) .pg-ts-v.pg-ts-res{font-size:clamp(26px, 9vw, 44px);} .ana-stats{padding:14px 14px 16px;} .ana-bar{grid-template-columns:48px minmax(0,1fr) 48px; gap:8px;} .ana-score b{font-size:32px;} .ana-team{font-size:16px;} }
-body.doc-analysis .drill-sub, body.doc-analysis .notes-wrap > .notes, body.doc-analysis .notes-wrap > .add-link, body.doc-analysis .pg-pics, body.doc-analysis #focus, body.doc-analysis .pg-add-link, body.doc-analysis .pg-add-up{display:none !important;}
+body.doc-analysis .drill-sub, body.doc-analysis .notes-wrap > .add-link, body.doc-analysis .pg-pics, body.doc-analysis #focus, body.doc-analysis .pg-add-link, body.doc-analysis .pg-add-up{display:none !important;}
+body.doc-analysis .drill-body.no-diagram .notes{--cols:1; grid-template-columns:minmax(0,1fr);}   /* (the Notes box the full width of the board) */
 body.doc-analysis .pg-clip-note{display:block; width:100%; margin-top:6px; font:inherit; font-size:15px; line-height:1.45; border:0; border-bottom:1px solid var(--line); background:transparent; resize:vertical; min-height:2.6em; padding:2px 0;}
 .pg-clip-note{display:none;}
 body.doc-analysis .pg-show-clips{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap:22px;}
@@ -21595,6 +21596,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.67', d:'15 Dec 2026', t:'Analysis boards', n:['Each board in a match analysis is just a Notes box to write in and the clips — no pitch or players, including boards you add','Notes show on the board when you Present']},
     {v:'4.66', d:'14 Dec 2026', t:'Clip player fits the window', n:['An open clip’s picture is sized so its play bar and Draw button stay on screen','Removing a clip’s drawings now updates “✏ drawn” in the clips list straight away','Windows program 1.6.26: an update check that stalls no longer stops later updates coming in']},
     {v:'4.65', d:'14 Dec 2026', t:'Follow by itself: the player-finder', n:['⚡ Follow by itself now uses a player-finder that spots the people in the picture: the spotlight sits exactly on his feet and is sized to him, and after he’s been blocked it finds him again','It never swaps him for a player in the other team’s kit','If it ever slips onto someone else: ➜ Follow, tap him where he really is, then ⚡ Carry on by itself — it follows him again from there and keeps what was right']},
     {v:'4.64', d:'14 Dec 2026', t:'Thinner shapes', n:['Shape lines and rings are hairline-thin and faded, so you can see the pitch through them']},
@@ -22602,9 +22604,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
      clips with a line or two to explain each one (no drawing, no other boxes) */
   function anaBoard(phase, name){
     const d = pgBoard(phase, name, '');
-    d.notes = []; d.showDiagram = false; d.items = [];
+    /* an analysis board: somewhere to write, and the clips (no pitch) */
+    d.notes = [anaNotes()]; d.showDiagram = false; d.items = [];
     return d;
   }
+  function anaNotes(){ return fld('Notes', 'What happened, and what the players need to learn from it', 4); }
   function defaultAnalysis(){
     const s = defaultPregame();
     s.ana = 1; s.meta.result = '';
@@ -22629,6 +22633,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const nd = newDrill(d);
       if(PITCH_SIZES[nd.pitchSizeIdx] == null) nd.pitchSizeIdx = 3;
       nd.notes = (nd.notes || []).map(function(f){ return Object.assign(fld('Notes'), f); });
+      if(s.ana){
+        /* an analysis board has no pitch — somewhere to write, and the clips (anything drawn on one is kept, just not shown) */
+        nd.showDiagram = false;
+        if(!nd.lineup && !nd.notes.some(function(f){ return clean(f.value); })) nd.notes = [anaNotes()];
+      }
       nd.clips = Array.isArray(nd.clips) ? nd.clips.filter(function(c){ return c && c.id; }) : [];
       if(OLD_CLOSEUPS[nd.layout]){ nd.layout = 'full'; nd.zoom = null; } delete nd.czv;     /* the set-piece close-ups were taken out */
       nd.pics = Array.isArray(nd.pics) ? nd.pics.filter(function(p){ return p && p.id && (p.src || p.asset || p.local); }) : [];
@@ -22888,8 +22897,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function pgAddRow(){
     const add = function(phase, name){
       syncBoards();
-      const d = pgBoard(phase, name, '');
-      if(PG_PHASES[phase]) pgPlace(state, d, 'us');   /* set pieces start blank: their shapes are your own */
+      /* (an analysis: just somewhere to write and the clips, no pitch) */
+      const d = isAna() ? anaBoard(phase, name) : pgBoard(phase, name, '');
+      if(!isAna() && PG_PHASES[phase]) pgPlace(state, d, 'us');   /* set pieces start blank: their shapes are your own */
       state.drills.push(d);
       rerender(); saveLocal();
       const el = document.getElementById('drill-' + d.id);
