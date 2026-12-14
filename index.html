@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261214134703">
+<meta name="hufc-build" content="20261214140802">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19216,18 +19216,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       return g;
     }
     if(P.chain){
-      const C = P.chain, ring = function(q){ const s = 0.55 + 0.9 * (q[1] / P.h); return [P.w * 0.02 * s, P.w * 0.0065 * s]; };
+      /* (v4.64: hairline and faded, so the pitch shows through) */
+      const C = P.chain, ring = function(q){ const s = 0.55 + 0.9 * (q[1] / P.h); return [P.w * 0.015 * s, P.w * 0.005 * s]; };
       const d = C.map(function(q, i){ return (i ? 'L' : 'M') + q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ') + (P.z ? ' Z' : '');
-      if(P.z) mk('path', {d:d, fill:sh.c, 'fill-opacity':'0.1', stroke:'none'});
-      if(C.length > 1){
-        mk('path', {d:d, fill:'none', stroke:'rgba(0,0,0,.45)', 'stroke-width':P.lw * 2.2, 'stroke-linejoin':'round', 'stroke-linecap':'round'});
-        mk('path', {d:d, fill:'none', stroke:sh.c, 'stroke-width':P.lw, 'stroke-linejoin':'round', 'stroke-linecap':'round'});
-      }
+      if(P.z) mk('path', {d:d, fill:sh.c, 'fill-opacity':'0.05', stroke:'none'});
+      if(C.length > 1) mk('path', {d:d, fill:'none', stroke:sh.c, 'stroke-opacity':'0.45', 'stroke-width':P.lw * 0.3, 'stroke-linejoin':'round', 'stroke-linecap':'round'});
       C.forEach(function(q, i){
         const r = ring(q);
-        mk('ellipse', {cx:q[0], cy:q[1], rx:r[0], ry:r[1], fill:sh.c, 'fill-opacity':'0.28', stroke:sh.c, 'stroke-width':P.lw * 0.8});
+        mk('ellipse', {cx:q[0], cy:q[1], rx:r[0], ry:r[1], fill:sh.c, 'fill-opacity':'0.06', stroke:sh.c, 'stroke-opacity':'0.45', 'stroke-width':P.lw * 0.24});
         const nm = clean(P.names[i]);
-        if(nm){ const t = mk('text', {x:q[0], y:q[1] - r[0] * 3.4, 'text-anchor':'middle', fill:'#fff', stroke:'rgba(0,0,0,.65)', 'stroke-width':Math.max(2, P.w / 380), 'paint-order':'stroke', 'font-size':Math.round(Math.max(11, P.w / 62)), 'font-weight':'700', 'font-family':"'Barlow', system-ui, sans-serif"}); t.textContent = nm; }
+        if(nm){ const t = mk('text', {x:q[0], y:q[1] - r[0] * 4.5, 'text-anchor':'middle', fill:'#fff', stroke:'rgba(0,0,0,.65)', 'stroke-width':Math.max(2, P.w / 380), 'paint-order':'stroke', 'font-size':Math.round(Math.max(11, P.w / 62)), 'font-weight':'700', 'font-family':"'Barlow', system-ui, sans-serif"}); t.textContent = nm; }
       });
       return g;
     }
@@ -19291,17 +19289,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       g.restore(); return;
     }
     if(P.chain){
-      const C = P.chain, ring = function(q){ const s = 0.55 + 0.9 * (q[1] / P.h); return [P.w * 0.02 * s, P.w * 0.0065 * s]; };
+      const C = P.chain, ring = function(q){ const s = 0.55 + 0.9 * (q[1] / P.h); return [P.w * 0.015 * s, P.w * 0.005 * s]; };
       const path = function(){ g.beginPath(); C.forEach(function(q, i){ if(i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); if(P.z) g.closePath(); };
-      if(P.z){ path(); g.globalAlpha = 0.1; g.fillStyle = sh.c; g.fill(); g.globalAlpha = 1; }
-      if(C.length > 1){ path(); g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = P.lw * 2.2; g.stroke(); g.strokeStyle = sh.c; g.lineWidth = P.lw; g.stroke(); }
+      if(P.z){ path(); g.globalAlpha = 0.05; g.fillStyle = sh.c; g.fill(); g.globalAlpha = 1; }
+      if(C.length > 1){ path(); g.globalAlpha = 0.45; g.strokeStyle = sh.c; g.lineWidth = P.lw * 0.3; g.stroke(); g.globalAlpha = 1; }
       C.forEach(function(q, i){
         const r = ring(q);
         g.beginPath(); g.ellipse(q[0], q[1], r[0], r[1], 0, 0, Math.PI * 2);
-        g.globalAlpha = 0.28; g.fillStyle = sh.c; g.fill(); g.globalAlpha = 1; g.strokeStyle = sh.c; g.lineWidth = P.lw * 0.8; g.stroke();
+        g.globalAlpha = 0.06; g.fillStyle = sh.c; g.fill(); g.globalAlpha = 0.45; g.strokeStyle = sh.c; g.lineWidth = P.lw * 0.24; g.stroke(); g.globalAlpha = 1;
         const nm = clean(P.names[i]);
         if(nm){ const fs = Math.round(Math.max(11, P.w / 62)); g.font = '700 ' + fs + "px 'Barlow', system-ui, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-          g.lineWidth = Math.max(2, P.w / 380) * 2; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(nm, q[0], q[1] - r[0] * 3.4); g.fillStyle = '#fff'; g.fillText(nm, q[0], q[1] - r[0] * 3.4); }
+          g.lineWidth = Math.max(2, P.w / 380) * 2; g.strokeStyle = 'rgba(0,0,0,.65)'; g.strokeText(nm, q[0], q[1] - r[0] * 4.5); g.fillStyle = '#fff'; g.fillText(nm, q[0], q[1] - r[0] * 4.5); }
       });
       g.restore(); return;
     }
@@ -21497,6 +21495,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.64', d:'14 Dec 2026', t:'Thinner shapes', n:['Shape lines and rings are hairline-thin and faded, so you can see the pitch through them']},
     {v:'4.63', d:'14 Dec 2026', t:'Drawing fixes', n:['Shape: the picture no longer shrinks to a thumbnail after the first ring — the squad names sit in one row that scrolls sideways, and the tools sit under the full-size picture','⚡ Follow by itself copes with Veo’s camera panning and zooming, keeps going when a player is blocked for a moment, and looks at him in full detail','A tapped Spotlight is sized for where the player is on the pitch (smaller far away)','A moving spotlight or shape keeps in step with the player while the clip plays, and the mini map is hidden while you draw']},
     {v:'4.62', d:'14 Dec 2026', t:'Follow by itself', n:['After putting a Spotlight on a player (or a Shape on a group), pick how long — 1 to 10 seconds — and tap ⚡ Follow by itself: the planner follows the player(s) through the clip itself, and the spotlight or shape moves with them when it plays','If it loses a player (blocked, off the picture) it says when, and you can carry on or fix any part with ➜ Follow by hand']},
     {v:'4.61', d:'14 Dec 2026', t:'Shape', n:['Drawing on a clip has a new Shape tool: tap each player’s feet in turn — each gets a ring on the grass, joined to the last by a line; tap the first one again (or Close shape) to close it and shade the inside, or Finish shape to leave it as a chain','Under it, tap who each ring is and their number and name show above them (optional)','➜ Follow makes the shape move with the players: the clip moves on half a second (or 1 or 2), you drag the rings of the players who moved, then Next ▶ … When the clip plays it freezes on the shape, then the rings and lines glide with the players','It comes out in shared clips and pre-game clips like the other drawings']},
