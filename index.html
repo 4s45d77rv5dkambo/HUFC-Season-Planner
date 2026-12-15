@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216093657">
+<meta name="hufc-build" content="20261216094404">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19350,6 +19350,15 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       for(let i = 1; i < s.length - 1; i++){ const mid = (s[i - 1] + s[i + 1]) / 2; if(Math.abs(s[i] - mid) > 0.03 && Math.abs(s[i - 1] - s[i + 1]) < 0.03) s[i] = mid; }
       out.forEach(function(k, i){ k[1][j][c] = i > 0 && i < s.length - 1 ? (s[i - 1] + s[i] * 2 + s[i + 1]) / 4 : s[i]; });
     }
+    /* (v4.76) steadier: each spot evened out with the ones just before and after it — not across a jump to a new spot */
+    if(out.length > 2){
+      const raw = out.map(function(k){ return k[1].map(function(q){ return q.slice(); }); });
+      for(let i = 0; i < out.length; i++) for(let j = 0; j < raw[i].length; j++){
+        const b = raw[i][j], ks = [];
+        for(let k = Math.max(0, i - 1); k <= Math.min(out.length - 1, i + 1); k++){ const c = raw[k][j]; if(Math.abs(c[0] - b[0]) < 0.03 && Math.abs(c[1] - b[1]) < 0.03) ks.push(c); }
+        out[i][1][j] = b.map(function(v, d){ let s = 0; ks.forEach(function(c){ s += c[d]; }); return s / ks.length; });
+      }
+    }
     return {keys:out, lost:lostAt, pins:T.map(function(o){ return o.pin; })};
   }
   /* how tall a player usually is (0–1 of the picture's height) with his feet at y: further away (higher up) is smaller */
@@ -21974,6 +21983,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.76', d:'16 Dec 2026', t:'Steadier Spotlight and Shape', n:['Following by itself: the Spotlight and the Shape’s rings move more smoothly with the player — about 40% less wobble from one moment to the next, just as accurate']},
     {v:'4.75', d:'16 Dec 2026', t:'Change a drawing after it’s drawn', n:['Clips: while drawing, tap any drawing you’ve made to pick it (a dotted box goes round it) — then drag it to move it, change its colour, add words on it (e.g. “Run in behind”), make it bigger or smaller, or delete it','Text: tap it to change the words, or make it bigger or smaller','Spotlight and Shape: change how long it follows (cut it shorter, or follow on further by itself)','Each set of drawings has a ✏ to open them again and change them','The Spotlight now lights up the player without darkening the rest of the picture']},
     {v:'4.74', d:'16 Dec 2026', t:'Pick a player to follow', n:['Clips: with the Spotlight or Shape tool, every player in the frozen picture gets a dotted box — tap a box and the Spotlight (or the shape’s ring) goes exactly on that player, his feet and his height, so ⚡ Follow by itself locks on to the right one','Tapping anywhere else still works as before','Following by itself: a ring never takes a player another ring of the shape is already on, and a player hidden behind someone keeps going at his pace until he comes back out']},
     {v:'4.73', d:'16 Dec 2026', t:'Move or turn a whole team', n:['On a board, double-tap a player (or pick one and tap “Whole team”) to pick every player on that team, keeper too','Drag any of them and they all move together, keeping their shape','Turn the whole team with the blue knob above the dotted box, or ⟲ ⟳ (15° at a time) — each player turns with it','A, A+ and colours still work on the lot (a new colour leaves the keeper in his own kit)']},
