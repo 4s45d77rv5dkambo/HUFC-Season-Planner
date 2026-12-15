@@ -84,6 +84,7 @@ run "Joining per-team copies of a session" mt1.py "$(fresh mt p_med)"
 run "A saved board keeps its clip video" pf1.py "$(fresh pf p_med)"
 run "Undo / redo" undo1.py "$(fresh un p_med)"
 run "Matchday squads: fill, take out, lineup follows" md1.py "$(fresh md p_med)"
+run "Drawing on a clip (as in the online planner too)" draw1.py "$(fresh dr p_med)"
 
 sec "5. OPENING: with no signal, and on a slow connection"
 o=$(fresh off p_med); rm -rf "$o/Default/Service Worker"
