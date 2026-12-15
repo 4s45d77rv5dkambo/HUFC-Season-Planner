@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261215101448">
+<meta name="hufc-build" content="20261215195905">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -21609,6 +21609,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.71', d:'15 Dec 2026', t:'Video slides play by themselves', n:['Present: a slide that’s just clips opens its first clip full screen and plays it straight away, then plays the next clip, one after the other (the clip’s name and “2 of 3” at the top)','After a phase’s last clip, the next board of the same phase carries straight on; when the phase is done, → goes to the next slide','Esc (or ✕) takes you back to the slide; tap a clip there to watch it again']},
     {v:'4.70', d:'15 Dec 2026', t:'Lineup title page', n:['Present (pre-games): a board showing a matchday lineup gets its own title page too — Matchday · lineup, the board’s name, and who you’re playing with the formation']},
     {v:'4.69', d:'15 Dec 2026', t:'Phase title pages', n:['Present (pre-games and analysis): each phase of play, transition and set piece gets its own title page before its boards — the crest, what kind of phase it is, its name in big letters and a line about it (your Message, if the board has one)','Boards in a row from the same phase share one title page, listing them']},
     {v:'4.68', d:'15 Dec 2026', t:'Coaches waiting', n:['A coach only shows under Waiting for you if they’ve asked for a team they don’t already have — Kristian asking for the U23s he already has no longer does','Opening a coach like that keeps all the teams they have (it no longer picks just the one they asked for)']},
@@ -24285,6 +24286,50 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         theme ? pgKmNode(theme) : h('div'),
         h('button', {type:'button', class:'pg-show-nav', text:'Next ›', disabled:pgShowAt === n - 1, onclick:function(){ pgShowGo(1); }}))
     );
+    /* a slide that's just clips: they play by themselves, full screen, one after the other */
+    if(d.clips && d.clips.length && !pitchBox) pgShowAutoPlay(clips, d);
+  }
+  /* ---------- v4.71: a video slide plays its clips full screen, one after another (then on to the next board of the same phase) ---------- */
+  let pgAutoSeq = 0;
+  function pgShowAutoPlay(clips, d){
+    const my = ++pgAutoSeq, at = pgShowAt;
+    const live = function(){ return my === pgAutoSeq && pgShowEl && !pgShowEl.hidden && pgShowAt === at && !pgShowSec; };
+    const boxes = Array.prototype.slice.call(clips.querySelectorAll('.pg-show-video')), n = boxes.length;
+    /* (a clip from a match video takes a moment to be ready) */
+    const ready = function(box, then, tries){
+      if(!live()) return;
+      const w = box.querySelector('.pg-vid'), v = w && w.querySelector('video');
+      if(v){ then(w, v); return; }
+      if(box.querySelector('iframe') || (tries || 0) > 150) return;   /* (YouTube and the like can't be played from here: tap it) */
+      setTimeout(function(){ ready(box, then, (tries || 0) + 1); }, 100);
+    };
+    const playAt = function(i){
+      ready(boxes[i], function(w, v){
+        const title = clean((d.clips[i] || {}).title) || 'Clip';
+        w._title = n > 1 ? title + '  ·  ' + (i + 1) + ' of ' + n : title;
+        let done = false;
+        const end = function(){
+          const sg = w._seg;
+          if(done || !(v.ended || (sg && v.currentTime >= sg.to - 0.25))) return;
+          done = true;
+          setTimeout(function(){
+            if(!live()) return;
+            if(i + 1 < n){ playAt(i + 1); return; }
+            /* the last clip: the next board, if it's the same phase and just clips too, carries straight on */
+            const nx = state.drills[at + 1];
+            if(nx && pgSecKey(nx) && pgSecKey(nx) === pgSecKey(d) && (nx.clips || []).length && !nx.showDiagram && !nx.lineup){ if(pgVidOpen) pgVidViewer(pgVidOpen, false); setTimeout(function(){ if(live()) pgShowGo(1); }, 250); }
+          }, 700);
+        };
+        v.addEventListener('pause', end); v.addEventListener('ended', end);
+        if(v.currentTime > 0.05 && !w._seg) v.currentTime = 0;
+        /* big, and playing (with the sound off if the device won't start it with sound) */
+        pgShowEl._lastClip = w;
+        if(w.classList.contains('pg-vid-max')){ v.play().catch(function(){}); return; }
+        pgVidViewer(w, true);
+        const p = v.play(); if(p && p.catch) p.catch(function(){ if(!live()) return; v.muted = true; v.play().catch(function(){}); });
+      });
+    };
+    setTimeout(function(){ if(live()) playAt(0); }, 450);
   }
 
   /* the title slide: our crest and theirs, "HEIDELBERG vs PORT MELBOURNE", and the game's details */
