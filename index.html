@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216095842">
+<meta name="hufc-build" content="20261216100212">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19198,6 +19198,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const segD = function(P, closed){ let best = Infinity; const n = P.length; for(let i = 0; i < n - (closed ? 0 : 1); i++){ const a = P[i], b = P[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)); best = Math.min(best, Math.hypot(a[0] + dx * u - x, a[1] + dy * u - y)); } if(n === 1) best = Math.hypot(P[0][0] - x, P[0][1] - y); return best; };
     const inside = function(P){ let c = false; for(let i = 0, j = P.length - 1; i < P.length; j = i++){ if(((P[i][1] > y) !== (P[j][1] > y)) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / ((P[j][1] - P[i][1]) || 1e-9) + P[i][0]) c = !c; } return c; };
     const S = anDMark.shapes;
+    /* (v4.79: Text, Shape and Spotlight are placed with a tap, often inside an area or box — with those, only its edge picks it) */
+    const placing = anDTool === 'text' || anDTool === 'chain' || anDTool === 'spot';
     for(let i = S.length - 1; i >= 0; i--){
       const sh = S[i]; if(sh === anDChain) continue;
       const P = anShapeParts(sh, w, h); if(!P) continue;
@@ -19206,7 +19208,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(AN_LINES[sh.k] || sh.k === 'area' || sh.k === 'chain'){
         const px = sh.p.map(function(p){ return [p[0] * w, p[1] * h]; });
         if(segD(px, sh.k === 'area' || (sh.k === 'chain' && sh.z)) <= tol * (sh.k === 'chain' ? 1.6 : 1)) return sh;
-        if(sh.k === 'area' && px.length > 2 && inside(px)) return sh;
+        if(sh.k === 'area' && px.length > 2 && (!placing || sh === anDSel) && inside(px)) return sh;
+        continue;
+      }
+      if(sh.k === 'box' && placing && sh !== anDSel){
+        const B = P.box; if(B && segD([[B[0], B[1]], [B[0] + B[2], B[1]], [B[0] + B[2], B[1] + B[3]], [B[0], B[1] + B[3]]], true) <= tol) return sh;
         continue;
       }
       const b = anShapeBox(sh, w, h);
@@ -19217,6 +19223,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function anDPick(sh){ anDSel = sh; anDChain = null; if(anDMark) anShowShapes(anDMark.shapes); anRenderDrawBar(); }
   /* a drawing moved by (dx, dy): where it starts, and every spot it moves to after */
   function anShiftShape(sh, from, dx, dy){
+    /* (v4.79: it stops at the edge of the picture, keeping its size) */
+    const X = from.p.map(function(q){ return q[0]; }), Y = from.p.map(function(q){ return q[1]; });
+    dx = Math.max(-Math.min.apply(null, X), Math.min(1 - Math.max.apply(null, X), dx)); dy = Math.max(-Math.min.apply(null, Y), Math.min(1 - Math.max.apply(null, Y), dy));
     const c = function(v, d){ return Math.round(Math.max(0, Math.min(1, v + d)) * 1000) / 1000; };
     sh.p = from.p.map(function(q){ return [c(q[0], dx), c(q[1], dy)]; });
     if(Array.isArray(from.f)) sh.f = from.f.map(function(k){ return sh.k === 'chain' ? [k[0], k[1].map(function(q){ return [c(q[0], dx), c(q[1], dy)]; })] : [k[0], c(k[1], dx), c(k[2], dy), c(k[3], dy)]; });
@@ -19790,7 +19799,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       pk.forEach(function(b){ const e = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); e.setAttribute('x', (b[0] * r.w - 3).toFixed(1)); e.setAttribute('y', (b[1] * r.h - 3).toFixed(1)); e.setAttribute('width', ((b[2] - b[0]) * r.w + 6).toFixed(1)); e.setAttribute('height', ((b[3] - b[1]) * r.h + 6).toFixed(1)); e.setAttribute('rx', '3'); g.appendChild(e); });
       anDrawSvg.appendChild(g);
     }
-    anDrawSvg.hidden = !(shapes && shapes.length) && !anDLive && !anDMode;
+    anDrawSvg.toggleAttribute('hidden', !(shapes && shapes.length) && !anDLive && !anDMode);   /* (v4.79: it's an svg, where .hidden does nothing — online, the drawings never showed) */
   }
   /* ---- pick a player (v4.74): with the Spotlight or Shape tool, the player-finder boxes everyone in the frozen picture ---- */
   let anPkS = null;
@@ -19910,13 +19919,19 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             ls.addEventListener('change', function(){
               const n = +ls.value; if(!n) return;
               if(n < cur){ S.f = S.f.filter(function(k){ return k[0] <= n + 0.001; }); if(!S.f.length) delete S.f; redraw(); anRenderDrawBar(); }
-              else { anAutoSecs = Math.max(0.5, n - fl); anAutoFollow(S, fl); }
+              else { const usual = anAutoSecs; anAutoSecs = Math.max(0.5, n - fl); anAutoFollow(S, fl); anAutoSecs = usual; }   /* (v4.79: the usual length stays) */
             });
             kids.push(ls);
           } else kids.push(h('span', {class:'an-fol-tip', text:'Shows while the clip is frozen (Freeze above) — or make it follow:'}));
         }
         kids.push(
-          h('button', {type:'button', class:'btn btn-small', text:'🗑 Delete', onclick:function(){ const i = anDMark.shapes.indexOf(S); if(i !== -1) anDMark.shapes.splice(i, 1); anDSel = null; redraw(); anRenderDrawBar(); showToast('Drawing deleted', function(){ anDMark.shapes.splice(Math.min(i, anDMark.shapes.length), 0, S); redraw(); anRenderDrawBar(); }); }}),
+          h('button', {type:'button', class:'btn btn-small', text:'🗑 Delete', onclick:function(){ const M = anDMark, C = anDC, i = M.shapes.indexOf(S); if(i !== -1) M.shapes.splice(i, 1); anDSel = null; redraw(); anRenderDrawBar(); showToast('Drawing deleted', function(){
+            /* (v4.79: back on the moment it was on, even after Done) */
+            const all = anMarks(C); let m = all.indexOf(M) !== -1 ? M : anMarkAt(C, M.t); if(!m){ m = M; all.push(M); }
+            m.shapes.splice(Math.min(Math.max(0, i), m.shapes.length), 0, S); anSave();
+            if(anDMode && anDMark === m) anShowShapes(m.shapes);
+            anRenderDrawBar(); if(!anDMode) anRenderClips();
+          }); }}),
           h('button', {type:'button', class:'btn btn-small btn-primary', text:'✓ Done', onclick:function(){ anDPick(null); }}));
         editBar = h('div', {class:'an-dedit'}, kids);
       }
@@ -20242,7 +20257,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* the picture changes size (tool bar appears, window resized): the drawing layer follows it */
   if(window.ResizeObserver) new ResizeObserver(function(){ if(anDC) anShowShapes(anDMode && anDMark ? anDMark.shapes : (anDFreeze ? anDFreeze.shapes : (anCV.paused && anMarkAt(anDC, anCpT()) ? anMarkAt(anDC, anCpT()).shapes : []))); }).observe(anStage);
-  window.addEventListener('resize', function(){ if(anDC && !anDrawSvg.hidden) anShowShapes(anDMode && anDMark ? anDMark.shapes : (anDFreeze ? anDFreeze.shapes : [])); });
+  window.addEventListener('resize', function(){ if(anDC && !anDrawSvg.hasAttribute('hidden')) anShowShapes(anDMode && anDMark ? anDMark.shapes : (anDFreeze ? anDFreeze.shapes : [])); });
 
   /* ---------- the clip with its drawings, as a video (for sharing and pre-games) ---------- */
   function anMarksStamp(c){ return 'v2' + JSON.stringify(anMarks(c).filter(function(m){ return m.shapes.length; }).map(function(m){ return [m.t, m.hold, m.shapes]; })); }
@@ -22073,6 +22088,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.79', d:'16 Dec 2026', t:'Fixes from the daily check', n:['Online planner: drawing on clips works — the drawings couldn’t be made or seen there (the iPhone, iPad and Windows planners were fine)','Clip drawings: Text, Shape and Spotlight can go inside an Area or Box you’ve drawn again (a tap in there was picking the Area or Box instead) — with those tools, tap its edge to pick it; with the other tools, tap anywhere on it','Clip drawings: a drawing dragged to the edge of the picture stops there and keeps its size (it was getting squashed)','Clip drawings: Undo after deleting a drawing works after you’ve pressed Done too','Clip drawings: choosing “Follow on to…” for one player no longer changes how long ⚡ Follow by itself follows the next one']},
     {v:'4.78', d:'16 Dec 2026', t:'Lineups for each of your teams', n:['A lineup now has a Squad dropdown next to its title (U18 · U20 · U23 — whichever teams you coach): pick one to make it that squad’s lineup','Before anyone’s on the pitch, the lineup’s squad switches to that team’s squad from Squads (Undo puts it back); once you’ve placed players, they stay as they are']},
     {v:'4.77', d:'16 Dec 2026', t:'A tidier calendar', n:['Season calendar and Home’s This week: one line per training or game, in date order — the day, Training or Match, the session or the opponent (with H / A), then what’s made (green ✓, tap to open) and what’s still to make (+ Lineup, + Pre-game, + Match video, + Session)','Each week’s header holds its focus and + Add a day','Adding a session, lineup or pre-game you already made is now in the day’s ⋯ menu; removing a day is there too']},
     {v:'4.76', d:'16 Dec 2026', t:'Steadier Spotlight and Shape', n:['Following by itself: the Spotlight and the Shape’s rings move more smoothly with the player — about 40% less wobble from one moment to the next, just as accurate']},
