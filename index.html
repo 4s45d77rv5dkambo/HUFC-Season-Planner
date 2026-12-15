@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261215202706">
+<meta name="hufc-build" content="20261216070959">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -616,7 +616,9 @@ button{cursor:pointer;}
 }
 .menu[hidden]{display:none;}
 .print-wrap .print-menu{right:auto; left:0;}
-.inspector.group-size .js-rotate-ccw, .inspector.group-size .js-rotate-cw{display:none;}
+.inspector.group-size .js-select-team{display:none;}
+.grp-box{fill:none; stroke:#2b6fff; stroke-width:.9; stroke-dasharray:3 3; pointer-events:none;}
+.grp-handle.turning .grp-box{display:none;}
 #libImportBtn[hidden], #backupBtn[hidden], #restoreBtn[hidden]{display:none !important;}
 .menu button{
   display:flex; flex-direction:column; align-items:flex-start; gap:1px; text-align:left;
@@ -5670,6 +5672,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       <input type="text" class="color-code js-color-code" placeholder="#1a2b3c" maxlength="24" spellcheck="false" autocomplete="off" title="Type a colour code (e.g. #1a2b3c), then Enter" aria-label="Colour code">
       <span class="shapes js-shapes"></span>
       <span class="transform-controls js-transform">
+        <button type="button" class="text-btn js-select-team" title="Pick every player on this team (the keeper too), to move or turn them all together">Whole team</button>
         <button type="button" class="text-btn js-rotate-ccw" title="Rotate left" aria-label="Rotate left">⟲</button>
         <button type="button" class="text-btn js-rotate-cw" title="Rotate right" aria-label="Rotate right">⟳</button>
         <button type="button" class="text-btn js-size-down" title="Smaller" aria-label="Smaller">A−</button>
@@ -7247,6 +7250,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     function positionRotateHandle(){
       positionDividerHandles();
+      if(group.length){ positionGroupHandle(); return; }
       const h = handles.querySelector('.rot-handle');
       if(!h || !selected) return;
       const t = parseTransform(selected), R = rotateRadius(selected);
@@ -7432,6 +7436,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         g.setPointerCapture(e.pointerId);
         const sc = {x:e.clientX, y:e.clientY}, start = svgPoint(e), orig = parseTransform(g);
         let moved = false;
+        /* one of a picked group (a whole team): they all move together */
+        const grp = (group.length > 1 && group.indexOf(g) !== -1) ? group.map(function(x){ return {g:x, t:parseTransform(x), line:CATEGORY[x.dataset.type] === 'line'}; }) : null;
+        let gDone = {x:0, y:0};
         /* a finger on a box: moving straight away scrolls the page; press and hold first to move the box */
         const touchBox = e.pointerType === 'touch' && g.dataset.type === 'area';
         let held = !touchBox, scrolling = false, lastY = e.clientY, holdT = null;
@@ -7446,6 +7453,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           if(!moved && Math.abs(ev.clientX-sc.x) + Math.abs(ev.clientY-sc.y) > 4) moved = true;
           if(!moved) return;
           const p = svgPoint(ev);
+          if(grp){
+            const dx = p.x - start.x, dy = p.y - start.y;
+            grp.forEach(function(o){
+              if(o.line) moveItem(o.g, dx - gDone.x, dy - gDone.y);
+              else setTransform(o.g, o.t.x + dx, o.t.y + dy, o.t.rot, o.t.scale);
+            });
+            gDone = {x:dx, y:dy};
+            positionGroupHandle();
+            return;
+          }
           const sp = snapPoint({x:orig.x + (p.x-start.x), y:orig.y + (p.y-start.y)}, g, null, ev);
           setTransform(g, sp.x, sp.y, orig.rot, orig.scale);
           if(selected === g) positionRotateHandle();
@@ -7494,8 +7511,105 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       else { showRotateHandle(g); showDividerHandles(g); }
       openInspector(g);
     }
+    /* which team a player or keeper is on ('a', 'b', 'c'), or null */
+    function teamOf(type){ const m = /^(?:player|gk)-([abc])$/.exec(type || ''); return m ? m[1] : null; }
+    /* the space a picked group takes up, and a dashed box with a knob to turn them all round its middle */
+    function groupBounds(){
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      group.forEach(function(x){
+        const t = parseTransform(x); let r = 8;
+        try{ const bb = x.getBBox(); r = Math.max(bb.width, bb.height) / 2; }catch(e){}
+        r = Math.max(5, r * (t.scale || 1));
+        x0 = Math.min(x0, t.x - r); y0 = Math.min(y0, t.y - r); x1 = Math.max(x1, t.x + r); y1 = Math.max(y1, t.y + r);
+      });
+      return {x0:x0, y0:y0, x1:x1, y1:y1, cx:(x0 + x1) / 2, cy:(y0 + y1) / 2};
+    }
+    function turnGroup(origs, c, ang){
+      const r = ang * Math.PI / 180, co = Math.cos(r), si = Math.sin(r);
+      origs.forEach(function(o){
+        const dx = o.t.x - c.x, dy = o.t.y - c.y;
+        let rot = Math.round((o.t.rot + ang) * 10) / 10; rot = ((rot % 360) + 540) % 360 - 180;
+        setTransform(o.g, c.x + dx * co - dy * si, c.y + dx * si + dy * co, rot, o.t.scale);
+      });
+    }
+    function groupOrigs(){ return group.map(function(x){ return {g:x, t:parseTransform(x)}; }); }
+    function positionGroupHandle(){
+      const h = handles.querySelector('.grp-handle');
+      if(!h || !group.length) return;
+      const b = groupBounds(), pad = 5, box = h.querySelector('.grp-box');
+      box.setAttribute('x', (b.x0 - pad).toFixed(1)); box.setAttribute('y', (b.y0 - pad).toFixed(1));
+      box.setAttribute('width', (b.x1 - b.x0 + pad * 2).toFixed(1)); box.setAttribute('height', (b.y1 - b.y0 + pad * 2).toFixed(1));
+      /* the knob sits above the box, or below it when the box is at the top of the pitch */
+      let top = 0; try{ top = svg.viewBox.baseVal.y || 0; }catch(e){}
+      const up = (b.y0 - pad - 22) > top + 8, ky = up ? b.y0 - pad - 20 : b.y1 + pad + 20, sy = up ? b.y0 - pad : b.y1 + pad;
+      const st = h.querySelector('.rot-stem');
+      st.setAttribute('x1', b.cx.toFixed(1)); st.setAttribute('x2', b.cx.toFixed(1));
+      st.setAttribute('y1', sy.toFixed(1)); st.setAttribute('y2', (up ? ky + 7 : ky - 7).toFixed(1));
+      h.querySelector('.rot-knob').setAttribute('transform', 'translate(' + b.cx.toFixed(1) + ',' + ky.toFixed(1) + ')');
+    }
+    function showGroupHandle(){
+      const h = document.createElementNS(NS, 'g');
+      h.classList.add('rot-handle', 'grp-handle');
+      h.innerHTML =
+        '<rect class="grp-box" rx="4"/>' +
+        '<line class="rot-stem"/>' +
+        '<g class="rot-knob">' +
+          '<circle class="handle-hit" r="13"/>' +
+          '<circle class="rot-dot" r="7.5"/>' +
+          '<path class="rot-arrow" d="M0,-4.2 L3.6,1.2 L1.3,1.2 L1.3,4 L-1.3,4 L-1.3,1.2 L-3.6,1.2 Z"/>' +
+        '</g>';
+      const knob = h.querySelector('.rot-knob');
+      knob.addEventListener('pointerdown', function(e){
+        e.stopPropagation();
+        knob.setPointerCapture(e.pointerId);
+        const b = groupBounds(), c = {x:b.cx, y:b.cy}, origs = groupOrigs(), p0 = svgPoint(e);
+        const kt = /translate\(([-\d.]+),([-\d.]+)\)/.exec(knob.getAttribute('transform') || '') || [0, c.x, c.y];
+        const k0 = {x:+kt[1], y:+kt[2]}, a0 = Math.atan2(p0.x - c.x, -(p0.y - c.y));
+        let moved = false;
+        h.classList.add('turning');
+        function onMove(ev){
+          moved = true;
+          const p = svgPoint(ev);
+          let ang = (Math.atan2(p.x - c.x, -(p.y - c.y)) - a0) * 180 / Math.PI;
+          ang = Math.round(ang / 5) * 5;          /* 5° steps */
+          turnGroup(origs, c, ang);
+          /* the knob goes round with them */
+          const r = ang * Math.PI / 180, dx = k0.x - c.x, dy = k0.y - c.y, kx = c.x + dx * Math.cos(r) - dy * Math.sin(r), ky = c.y + dx * Math.sin(r) + dy * Math.cos(r);
+          knob.setAttribute('transform', 'translate(' + kx.toFixed(1) + ',' + ky.toFixed(1) + ')');
+          h.querySelector('.rot-stem').setAttribute('x1', kx.toFixed(1)); h.querySelector('.rot-stem').setAttribute('x2', kx.toFixed(1));
+          h.querySelector('.rot-stem').setAttribute('y1', ky.toFixed(1)); h.querySelector('.rot-stem').setAttribute('y2', ky.toFixed(1));
+        }
+        function onUp(){
+          knob.removeEventListener('pointermove', onMove); knob.removeEventListener('pointerup', onUp); knob.removeEventListener('pointercancel', onUp);
+          h.classList.remove('turning');
+          positionGroupHandle();
+          if(moved) onStep();
+        }
+        knob.addEventListener('pointermove', onMove);
+        knob.addEventListener('pointerup', onUp);
+        knob.addEventListener('pointercancel', onUp);
+      });
+      handles.appendChild(h);
+      positionGroupHandle();
+    }
     function selectAllOfType(g){
-      const all = Array.prototype.filter.call(board.children, function(x){ return x.classList.contains('token') && !x.classList.contains('preview') && x.dataset.type === g.dataset.type; });
+      /* a player or keeper: the whole team, keeper too; anything else: every one of that kind */
+      const tm = teamOf(g.dataset.type);
+      const toks = Array.prototype.filter.call(board.children, function(x){ return x.classList.contains('token') && !x.classList.contains('preview'); });
+      let all;
+      if(tm){
+        /* a team is the players in one kit colour (whatever icon they were put down as), and their keeper */
+        const col = function(x){ return String(x.dataset.color || DEFAULT_COLOR[x.dataset.type] || '').toLowerCase(); };
+        const isGk = function(x){ return /^gk-/.test(x.dataset.type); };
+        let kit = col(g);
+        if(isGk(g)){
+          const n = {}; toks.forEach(function(x){ if(x.dataset.type === 'player-' + tm){ const c = col(x); n[c] = (n[c] || 0) + 1; } });
+          kit = Object.keys(n).sort(function(p, q2){ return n[q2] - n[p]; })[0] || col({dataset:{type:'player-' + tm}});
+        }
+        const players = toks.filter(function(x){ return teamOf(x.dataset.type) && !isGk(x) && col(x) === kit; });
+        const letters = {}; players.forEach(function(x){ letters[teamOf(x.dataset.type)] = 1; }); letters[tm] = 1;
+        all = toks.filter(function(x){ return players.indexOf(x) !== -1 || x === g || (isGk(x) && letters[teamOf(x.dataset.type)]); });
+      } else all = toks.filter(function(x){ return x.dataset.type === g.dataset.type; });
       deselect();
       if(all.length < 2){ selectToken(g); return; }
       selected = g; group = all;
@@ -7503,13 +7617,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       handles.innerHTML = '';
       openInspector(g);
       /* only what applies to them all: colour, delete, done */
-      inspectorLabel.textContent = all.length + ' selected · ' + (TOOL_NAMES[g.dataset.type] || g.dataset.type).split(' — ')[0];
+      inspectorLabel.textContent = tm ? ('Whole team · ' + all.length + ' — drag one to move them all') : (all.length + ' selected · ' + (TOOL_NAMES[g.dataset.type] || g.dataset.type).split(' — ')[0]);
       textInput.style.display = 'none'; textInput.oninput = null;
       shapesWrap.innerHTML = '';
       transformWrap.style.display = 'none'; goalSizeWrap.style.display = 'none';
       q('.js-line-controls').style.display = 'none'; q('.js-area-controls').style.display = 'none';
       /* cones, markers, players…: make them all bigger or smaller together */
-      if(CATEGORY[g.dataset.type] === 'marker'){ transformWrap.style.display = ''; inspector.classList.add('group-size'); }
+      if(CATEGORY[g.dataset.type] === 'marker'){ transformWrap.style.display = ''; inspector.classList.add('group-size'); showGroupHandle(); }
     }
     function removeSelection(){
       if(!selected) return;
@@ -7523,7 +7637,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(areaLine && areaLine.g === g && g === selected && !group.length && g.dataset.type === 'area'){ setAreaLineColor(g, areaLine.ax, areaLine.i, color); return; }
       if(group.length && group.indexOf(g) !== -1 && !applyColor.inner){
         applyColor.inner = true;
-        try{ group.forEach(function(x){ applyColor(x, color); }); } finally { applyColor.inner = false; }
+        try{ group.forEach(function(x){ if(x.dataset.type === g.dataset.type || (teamOf(x.dataset.type) && teamOf(g.dataset.type) && /^gk-/.test(x.dataset.type) === /^gk-/.test(g.dataset.type))) applyColor(x, color); }); } finally { applyColor.inner = false; }
         return;
       }
       g.dataset.color = color;
@@ -7616,6 +7730,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         });
       }
       transformWrap.style.display = (cat === 'line') ? 'none' : '';
+      q('.js-select-team').style.display = teamOf(type) ? '' : 'none';
       goalSizeWrap.style.display = (cat === 'goal') ? '' : 'none';
       q('.js-line-controls').style.display = (cat === 'line') ? '' : 'none';
       q('.js-area-controls').style.display = (cat === 'area') ? '' : 'none';
@@ -7669,10 +7784,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       /* all the selected ones (double-tap picks every one of a kind): size only, each keeps the way it faces */
       const list = group.length ? group : [selected];
       list.forEach(function(x){ const t = parseTransform(x), r0 = t.rot; t.type = x.dataset.type; fn(t); if(group.length) t.rot = r0; setTransform(x, t.x, t.y, t.rot, t.scale); });
-      positionRotateHandle();
+      if(group.length) positionGroupHandle(); else positionRotateHandle();
     }; }
-    q('.js-rotate-ccw').addEventListener('click', nudge(function(t){ t.rot -= 15; }));
-    q('.js-rotate-cw').addEventListener('click', nudge(function(t){ t.rot += 15; }));
+    function turnBtn(ang, single){ return function(){
+      if(!selected) return;
+      if(!group.length){ single(); return; }
+      const b = groupBounds(); turnGroup(groupOrigs(), {x:b.cx, y:b.cy}, ang); positionGroupHandle(); onStep();
+    }; }
+    q('.js-rotate-ccw').addEventListener('click', turnBtn(-15, nudge(function(t){ t.rot -= 15; })));
+    q('.js-rotate-cw').addEventListener('click', turnBtn(15, nudge(function(t){ t.rot += 15; })));
+    q('.js-select-team').addEventListener('click', function(){ if(selected && !group.length && teamOf(selected.dataset.type)) selectAllOfType(selected); });
     q('.js-size-down').addEventListener('click', nudge(function(t){ t.scale = Math.max(0.5, +(t.scale-0.15).toFixed(2)); }));
     q('.js-size-up').addEventListener('click', nudge(function(t){ t.scale = Math.min(2.5, +(t.scale+0.15).toFixed(2)); }));
     q('.js-reset-transform').addEventListener('click', nudge(function(t){ t.rot = 0; t.scale = DEFAULT_SCALE[t.type] || 1; }));
@@ -7708,7 +7829,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       e.preventDefault();
       const st = e.shiftKey ? 5 : 1;
       (group.length ? group : [selected]).forEach(function(x){ moveItem(x, d[0] * st, d[1] * st); });
-      if(!group.length && CATEGORY[selected.dataset.type] !== 'line') positionRotateHandle();
+      if(group.length) positionGroupHandle();
+      else if(CATEGORY[selected.dataset.type] !== 'line') positionRotateHandle();
       clearTimeout(nudgeTimer); nudgeTimer = setTimeout(onStep, 400);
     });
     function moveItem(g, dx, dy){
@@ -21612,6 +21734,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.73', d:'16 Dec 2026', t:'Move or turn a whole team', n:['On a board, double-tap a player (or pick one and tap “Whole team”) to pick every player on that team, keeper too','Drag any of them and they all move together, keeping their shape','Turn the whole team with the blue knob above the dotted box, or ⟲ ⟳ (15° at a time) — each player turns with it','A, A+ and colours still work on the lot (a new colour leaves the keeper in his own kit)']},
     {v:'4.72', d:'15 Dec 2026', t:'Bigger arms', n:['Players’ and keepers’ arms are a bit bigger and stand out more — on boards, in Present, printouts and PowerPoint']},
     {v:'4.71', d:'15 Dec 2026', t:'Video slides play by themselves', n:['Present: a slide that’s just clips opens its first clip full screen and plays it straight away, then plays the next clip, one after the other (the clip’s name and “2 of 3” at the top)','After a phase’s last clip, the next board of the same phase carries straight on; when the phase is done, → goes to the next slide','Esc (or ✕) takes you back to the slide; tap a clip there to watch it again']},
     {v:'4.70', d:'15 Dec 2026', t:'Lineup title page', n:['Present (pre-games): a board showing a matchday lineup gets its own title page too — Matchday · lineup, the board’s name, and who you’re playing with the formation']},
