@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216095544">
+<meta name="hufc-build" content="20261216095842">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -708,6 +708,11 @@ button{cursor:pointer;}
 .info .cell{padding:10px 14px 10px; border-right:1px solid var(--line);}
 .info .cell:last-child{border-right:none;}
 .info .lbl{display:block; margin-bottom:2px;}
+/* (v4.78) a lineup's team, for a coach with more than one */
+.lu-team{display:flex; align-items:center; gap:8px; flex:none;}
+.lu-team-sel{height:36px; padding:0 30px 0 12px; border:1px solid var(--line); border-radius:8px; background:var(--white); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:17px; letter-spacing:.03em; color:var(--ink); cursor:pointer;}
+.lu-team-sel:hover, .lu-team-sel:focus-visible{border-color:var(--black); outline:none;}
+@media print{ .lu-team{display:none !important;} }
 
 /* ---------- Focus band ---------- */
 .focus{
@@ -14738,9 +14743,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const tb = document.getElementById('luTitleBar'); tb.innerHTML = '';
     setTimeout(renderOwnerLines, 0);
     setTimeout(function(){ try{ renderAnButton(); }catch(e){} }, 0);
+    /* which of your teams it's for (a coach with more than one): U18 / U20 / U23 … */
+    const ms = myGroups(), tg = groupOf(lu);
+    let teamPick = null;
+    if(ms.length > 1 && !readOnly && isMine(tg)){
+      const sel = h('select', {class:'lu-team-sel', 'aria-label':'Squad', title:'Which squad this lineup is for'}, ms.map(function(g){ return h('option', {value:g, text:g + ' squad', selected:g === tg}); }));
+      sel.addEventListener('change', function(){ luSetTeam(sel.value); });
+      teamPick = h('label', {class:'lu-team'}, h('span', {class:'lbl', text:'Squad'}), sel);
+    }
     tb.append(h('span', {class:'lbl', text:'Lineup title'}),
       textField({value:lu.title, ph:luAutoName() || 'e.g. Matchday 3 vs South Melbourne', label:'Lineup title', oneline:true, cls:'title-field lu-title', onInput:function(v){ lu.title = v; luSchedule(); }}),
-      luScoreBoard());
+      teamPick, luScoreBoard());
     const info = document.getElementById('luInfo'); info.innerHTML = '';
     const retitle = function(){
       const t = tb.querySelector('textarea'); if(t) t.placeholder = luAutoName() || 'e.g. Matchday 3 vs South Melbourne';
@@ -15562,6 +15575,34 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const t = document.querySelector('#luInfo textarea'); if(t) setTimeout(function(){ t.focus(); }, 0);
     setStatus('New matchday lineup · start with the opponent and round');
     setTimeout(luMatchSquad, 0);   /* (a lineup started already dated, e.g. from the Season calendar) */
+  }
+  /* a lineup moved to another of your teams: before anyone's on the pitch, its squad becomes that team's squad
+     (unless you typed players in yourself); Undo puts it back */
+  function luSetTeam(g){
+    if(!lu || readOnly || !isMine(g) || groupOf(lu) === g) return;
+    const old = groupOf(lu), snap = JSON.stringify(lu);
+    lu.group = g;
+    const placed = (lu.periods || []).some(function(p){ return (p.slots || []).some(function(sl){ const q = sl.pid && luPlayer(sl.pid); return q && clean(q.name); }); });
+    const oldSq = sqFor(old), oldKeys = {}; ((oldSq && oldSq.players) || []).forEach(function(r){ oldKeys[gtKey(r.name)] = 1; });
+    const named = lu.squad.filter(function(p){ return clean(p.name); });
+    const fromOld = named.every(function(p){ return oldKeys[gtKey(p.name)]; });
+    let swapped = false;
+    if(!placed && fromOld){
+      lu.squad.forEach(function(p){ p.name = ''; p.num = ''; p.pos = ''; p.ev = {}; });
+      const sq = sqFor(g);
+      if(sq && sq.players.length) sqApplyToLineup(sqSorted(sq.players).filter(function(r){ return !avOf(g, r.name); }).slice(0, LU_SQUAD_SIZE[lu.format]));
+      while(lu.squad.length < LU_SQUAD_SIZE[lu.format]) lu.squad.push(luNewPlayer());
+      delete lu.mdAt; lu.dropped = [];
+      swapped = true;
+    }
+    luRender(); luSaveNow();
+    try{ renderFolderPick(); renderOwnerLines(); clubSyncSoon(); }catch(e){}
+    setTimeout(luMatchSquad, 0);
+    const sq2 = sqFor(g), n = sq2 && sq2.players ? sq2.players.length : 0;
+    showToast(swapped ? (n ? g + ' lineup · the ' + g + ' squad is in' : g + ' lineup · no ' + g + ' squad saved yet — add players in Squads') : g + ' lineup · your players stay as they are', function(){
+      lu = luNormalize(JSON.parse(snap)); luRender(); luSaveNow();
+      try{ renderFolderPick(); renderOwnerLines(); }catch(e){}
+    });
   }
   function luOpen(key){
     let s = null; try{ s = JSON.parse(hufcStore.getItem(key)); }catch(e){}
@@ -20823,7 +20864,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   document.getElementById('folderPick').addEventListener('change', function(){
     const g = this.value; if(!isMine(g)) return;
-    if(isLineupView()){ lu.group = g; luSaveNow(); }
+    if(isLineupView()){ luSetTeam(g); return; }
     else { state.group = g; saveLocal(); }
     renderOwnerLines();
     showToast('Moved to your ' + g + ' folder');
@@ -22032,6 +22073,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.78', d:'16 Dec 2026', t:'Lineups for each of your teams', n:['A lineup now has a Squad dropdown next to its title (U18 · U20 · U23 — whichever teams you coach): pick one to make it that squad’s lineup','Before anyone’s on the pitch, the lineup’s squad switches to that team’s squad from Squads (Undo puts it back); once you’ve placed players, they stay as they are']},
     {v:'4.77', d:'16 Dec 2026', t:'A tidier calendar', n:['Season calendar and Home’s This week: one line per training or game, in date order — the day, Training or Match, the session or the opponent (with H / A), then what’s made (green ✓, tap to open) and what’s still to make (+ Lineup, + Pre-game, + Match video, + Session)','Each week’s header holds its focus and + Add a day','Adding a session, lineup or pre-game you already made is now in the day’s ⋯ menu; removing a day is there too']},
     {v:'4.76', d:'16 Dec 2026', t:'Steadier Spotlight and Shape', n:['Following by itself: the Spotlight and the Shape’s rings move more smoothly with the player — about 40% less wobble from one moment to the next, just as accurate']},
     {v:'4.75', d:'16 Dec 2026', t:'Change a drawing after it’s drawn', n:['Clips: while drawing, tap any drawing you’ve made to pick it (a dotted box goes round it) — then drag it to move it, change its colour, add words on it (e.g. “Run in behind”), make it bigger or smaller, or delete it','Text: tap it to change the words, or make it bigger or smaller','Spotlight and Shape: change how long it follows (cut it shorter, or follow on further by itself)','Each set of drawings has a ✏ to open them again and change them','The Spotlight now lights up the player without darkening the rest of the picture']},
