@@ -40,7 +40,7 @@ python3 - "$OUT" <<'EOF' | tee -a "$R"
 import json, sys
 d = json.load(open(sys.argv[1] + '/lint.json'))[0]['messages']
 src = open(sys.argv[1] + '/app.js', encoding='utf-8').read().split('\n')
-errs = [m for m in d if m['severity'] == 2 and not (m['ruleId'] == 'no-undef' and m['message'].split("'")[1] in ('jspdf','PptxGenJS','firebase','JSZip','pdfjsLib','html2canvas'))]
+errs = [m for m in d if m['severity'] == 2 and not (m['ruleId'] == 'no-undef' and m['message'].split("'")[1] in ('jspdf','PptxGenJS','firebase','JSZip','pdfjsLib','html2canvas','ort'))]
 print('errors:', len(errs), '(warnings:', len(d) - len(errs), ')')
 for m in errs[:30]: print(' ', m['line'], m['ruleId'], m['message'], '|', src[m['line']-1].strip()[:120])
 EOF
@@ -56,7 +56,8 @@ sec "2. EVERY SCREEN, EVERY BUTTON (computer size)"
 done
 
 say "--- greyed-out buttons on each screen (any that should work are marked LOOK)"
-timeout 1500 python3 dis1.py "$(fresh dis p_seed)" mkjobs.txt "$REPO/index.html" 2>&1 | clean | grep -v "^---ERRORS---\|^\[warning\]" | cut -c1-300 | tee -a "$R"
+{ grep -v '^pregame|' mkjobs.txt; echo "pregame|document.getElementById('homePgNewBtn').click()"; } > "$OUT/jobs-now.txt"
+timeout 1500 python3 dis1.py "$(fresh dis p_seed)" "$OUT/jobs-now.txt" "$REPO/index.html" 2>&1 | clean | grep -v "^---ERRORS---\|^\[warning\]" | cut -c1-300 | tee -a "$R"
 
 sec "3. RANDOM TAPPING AND TYPING (150 steps a screen)"
 for job in "home|void 0|1" "session|(async()=>{document.querySelector('#hsNav [data-page=sessions]').click(); $W document.querySelector('#homeSessions .session-card').click();})()|2" \
