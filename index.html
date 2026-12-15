@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261215195905">
+<meta name="hufc-build" content="20261215202706">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -5906,13 +5906,16 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     return (0.299*((n>>16)&255) + 0.587*((n>>8)&255) + 0.114*(n&255)) > 160;
   }
 
+  /* a player's arms: their size and where they sit, as parts of the body's radius */
+  const PL_ARM = {rx:0.78, ry:0.42, ox:1.12, oy:0.52};
   function shapeMarkup(shape, size, color){
     const st = 'stroke="' + (isLight(color) ? '#0d0e0f' : '#ffffff') + '" stroke-width="1.1"';
     switch(shape){
       case 'cap': {
-        const earRx = (size*0.62).toFixed(2), earRy = (size*0.34).toFixed(2);
-        const eox = (size*1.02).toFixed(2), eoy = (size*0.5).toFixed(2);
-        const es = 'stroke="' + (isLight(color) ? '#0d0e0f' : '#ffffff') + '" stroke-width="1"';   /* arms outlined like the body */
+        /* (v4.72: bigger arms, so they stand out) */
+        const earRx = (size*PL_ARM.rx).toFixed(2), earRy = (size*PL_ARM.ry).toFixed(2);
+        const eox = (size*PL_ARM.ox).toFixed(2), eoy = (size*PL_ARM.oy).toFixed(2);
+        const es = 'stroke="' + (isLight(color) ? '#0d0e0f' : '#ffffff') + '" stroke-width="1.2"';   /* arms outlined like the body */
         return '<ellipse class="color-target" cx="-' + eox + '" cy="' + eoy + '" rx="' + earRx + '" ry="' + earRy + '" transform="rotate(-30 -' + eox + ' ' + eoy + ')" fill="' + color + '" ' + es + '/>' +
           '<ellipse class="color-target" cx="' + eox + '" cy="' + eoy + '" rx="' + earRx + '" ry="' + earRy + '" transform="rotate(30 ' + eox + ' ' + eoy + ')" fill="' + color + '" ' + es + '/>' +
           '<circle class="color-target" r="' + size + '" fill="' + color + '" ' + st + '/>';
@@ -6062,7 +6065,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     let top = '';
     switch(shape){
       case 'cap': {
-        const earRx = (size*0.62).toFixed(2), earRy = (size*0.34).toFixed(2), eox = (size*1.02).toFixed(2), eoy = (size*0.5).toFixed(2);
+        const earRx = (size*PL_ARM.rx).toFixed(2), earRy = (size*PL_ARM.ry).toFixed(2), eox = (size*PL_ARM.ox).toFixed(2), eoy = (size*PL_ARM.oy).toFixed(2);
         const arms = '<ellipse cx="-' + eox + '" cy="' + eoy + '" rx="' + earRx + '" ry="' + earRy + '" transform="rotate(-30 -' + eox + ' ' + eoy + ')" fill="' + L + '"' + no + '/>' +
               '<ellipse cx="' + eox + '" cy="' + eoy + '" rx="' + earRx + '" ry="' + earRy + '" transform="rotate(30 ' + eox + ' ' + eoy + ')" fill="' + L + '"' + no + '/>';
         return {drop:drop, arms:arms, top:'<circle class="tok-light" r="' + size + '" fill="' + S + '"' + no + '/>'};
@@ -9084,8 +9087,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const outline = isLight(it.color) ? '0D0E0F' : 'FFFFFF';
       const shape = fixedShape(it.type, it.shape || 'circle');
       if(shape === 'cap'){
-        const rx = 0.62 * r, ry = 0.34 * r;
-        [[-1.02 * r, 0.5 * r, -30], [1.02 * r, 0.5 * r, 30]].forEach(function(a){
+        const rx = PL_ARM.rx * r, ry = PL_ARM.ry * r;
+        [[-PL_ARM.ox * r, PL_ARM.oy * r, -30], [PL_ARM.ox * r, PL_ARM.oy * r, 30]].forEach(function(a){
           const p = rotPt(cx + a[0], cy + a[1], cx, cy, rot);
           slide.addShape(S.OVAL, {x:ux(p[0] - rx), y:uy(p[1] - ry), w:2 * rx * k, h:2 * ry * k, rotate:a[2] + rot, fill:{color:col}, line:{color:outline, width:pt(1)}, objectName:tn('arm')});
         });
@@ -21609,6 +21612,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.72', d:'15 Dec 2026', t:'Bigger arms', n:['Players’ and keepers’ arms are a bit bigger and stand out more — on boards, in Present, printouts and PowerPoint']},
     {v:'4.71', d:'15 Dec 2026', t:'Video slides play by themselves', n:['Present: a slide that’s just clips opens its first clip full screen and plays it straight away, then plays the next clip, one after the other (the clip’s name and “2 of 3” at the top)','After a phase’s last clip, the next board of the same phase carries straight on; when the phase is done, → goes to the next slide','Esc (or ✕) takes you back to the slide; tap a clip there to watch it again']},
     {v:'4.70', d:'15 Dec 2026', t:'Lineup title page', n:['Present (pre-games): a board showing a matchday lineup gets its own title page too — Matchday · lineup, the board’s name, and who you’re playing with the formation']},
     {v:'4.69', d:'15 Dec 2026', t:'Phase title pages', n:['Present (pre-games and analysis): each phase of play, transition and set piece gets its own title page before its boards — the crest, what kind of phase it is, its name in big letters and a line about it (your Message, if the board has one)','Boards in a row from the same phase share one title page, listing them']},
