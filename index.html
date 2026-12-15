@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216094404">
+<meta name="hufc-build" content="20261216095544">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -2818,6 +2818,55 @@ html.view-home .se-page .se-appbar{display:block;}
 .se-note-ro{font-size:14px; line-height:1.35; padding:6px 9px; border-radius:7px; background:var(--paper); white-space:pre-wrap;}
 .se-addday{flex:none; padding:6px 8px; border:0; background:transparent; color:var(--grey); font-family:'Barlow Condensed', sans-serif; font-weight:600; font-size:14px; letter-spacing:.03em; text-transform:uppercase; cursor:pointer; border-radius:7px;}
 .se-addday:hover, .se-addday:focus-visible{background:var(--line-soft); color:var(--black);}
+/* (v4.77) the calendar as a list: one line per training or game, in date order */
+.se-week{display:block; padding:0; overflow:hidden;}
+.se-wk-side{flex-direction:row; flex-wrap:wrap; align-items:center; column-gap:12px; row-gap:6px; padding:10px 14px 10px 16px; border-bottom:1px solid var(--line-soft, #ecece8);}
+.se-wk-num{font-size:22px;}
+.se-wk-dates{font-size:15px;}
+.se-wk-blk{margin-top:0; flex-direction:row; align-items:baseline; gap:8px;}
+.se-wk-side .se-wk-foot{flex:1 1 320px; align-items:center; justify-content:flex-end; min-width:0;}
+.se-wk-side .se-note{max-width:520px;}
+.se-wk-side .se-wk-more{margin:0 -4px 0 0;}
+.se-wk-main{gap:0;}
+.se-week .se-break{margin:10px 14px;}
+.se-week > .se-wk-main > .se-day-none{padding:12px 16px;}
+.se-days.se-rows{display:flex; flex-direction:column; align-items:stretch; gap:0;}
+.se-days.se-rows .se-day.se-r{background:transparent;}
+.se-days.se-rows .se-day.se-r.is-today{background:#fffbe6;}
+.hw-days.se-rows{background:var(--white); border:1px solid var(--line); border-radius:12px; overflow:hidden;}
+.se-day.se-r{display:grid; grid-template-columns:52px 104px minmax(0, 1fr) auto 30px; grid-template-areas:'d t n a m'; align-items:center; column-gap:14px; row-gap:6px; padding:10px 14px 10px 16px;
+  border:0; border-bottom:1px solid var(--line-soft, #ecece8); border-radius:0; background:transparent; box-shadow:none;}
+.se-day.se-r:last-child{border-bottom:0;}
+.se-day.se-r.is-match{background:transparent;}
+.se-day.se-r.is-today{background:#fffbe6; box-shadow:inset 4px 0 0 var(--black);}
+.se-day.se-r.is-off{opacity:.6;}
+.se-r-date{grid-area:d; display:flex; flex-direction:column; line-height:1; font-family:'Barlow Condensed', sans-serif; font-weight:700;}
+.se-r-dow{font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:var(--grey);}
+.se-r-num{font-size:27px;}
+.se-r-type{grid-area:t; display:flex; flex-direction:column; align-items:flex-start; gap:4px;}
+.se-r-main{grid-area:n; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:2px;}
+.se-r-main .se-fix{font-size:17px; width:100%; max-width:460px;}
+.se-r-main .se-fix-edit .lu-combo{max-width:380px;}
+.se-r-title{max-width:100%; padding:0; border:0; background:none; font:inherit; font-size:17px; font-weight:500; color:var(--ink); text-align:left; cursor:pointer;}
+.se-r-title:hover, .se-r-title:focus-visible{text-decoration:underline; text-underline-offset:3px;}
+.se-r-th{display:block; font-size:13px; color:var(--grey);}
+.se-r-muted{color:var(--muted); font-size:16px;}
+.se-r-acts{grid-area:a; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px;}
+.se-r > .se-day-more{grid-area:m; margin:0;}
+.se-chip{padding:4px 9px; border:1.5px dashed #c9cac5; border-radius:8px; background:transparent; color:var(--grey); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:14px; letter-spacing:.03em; text-transform:uppercase; white-space:nowrap; cursor:pointer;}
+.se-chip:hover, .se-chip:focus-visible{border-style:solid; border-color:var(--black); background:var(--yellow); color:var(--black);}
+.se-chip.done{border:1.5px solid #2e9d5b; background:#e9f6ee; color:#15703c;}
+.se-chip.done:hover, .se-chip.done:focus-visible{background:#15703c; border-color:#15703c; color:#fff;}
+@media screen and (max-width:640px){
+  .se-day.se-r{grid-template-columns:44px minmax(0, 1fr) 30px; grid-template-areas:'d t m' 'd n m' 'd a a'; column-gap:10px; padding:10px 10px 10px 12px;}
+  .se-r-type{flex-direction:row;}
+  .se-r-acts{justify-content:flex-start;}
+  .se-wk-side{padding:10px 12px;}
+  .se-wk-side .se-wk-foot{flex-basis:100%;}
+  .se-wk-side .se-note{max-width:none;}
+  .se-wk-side{padding-right:44px;}
+  .se-wk-side > .se-wk-more{position:absolute; top:8px; right:8px; margin:0;}
+}
 
 .se-empty{max-width:520px; margin:8vh auto 0; text-align:center; display:flex; flex-direction:column; align-items:center; gap:10px; padding:0 8px;}
 .se-empty-ico{width:76px; height:76px; border-radius:50%; background:var(--black); color:var(--yellow); display:grid; place-items:center;}
@@ -2884,7 +2933,7 @@ html.view-home .se-page .se-appbar{display:block;}
   .se-ctl .se-long{display:none;}
   .se-week{position:relative;}
   .se-wk-num .se-wk-more{position:absolute; top:6px; right:6px; margin:0;}
-  .se-week{grid-template-columns:minmax(0, 1fr); gap:8px; padding:10px;}
+  .se-week{padding:0;}
   .se-wk-side{flex-direction:row; flex-wrap:wrap; align-items:baseline; column-gap:10px;}
   .se-wk-blk{flex-basis:100%; flex-direction:row; align-items:baseline; gap:8px; margin-top:2px;}
   .se-days, .hw-days{grid-template-columns:minmax(0, 1fr);}
@@ -21983,6 +22032,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.77', d:'16 Dec 2026', t:'A tidier calendar', n:['Season calendar and Home’s This week: one line per training or game, in date order — the day, Training or Match, the session or the opponent (with H / A), then what’s made (green ✓, tap to open) and what’s still to make (+ Lineup, + Pre-game, + Match video, + Session)','Each week’s header holds its focus and + Add a day','Adding a session, lineup or pre-game you already made is now in the day’s ⋯ menu; removing a day is there too']},
     {v:'4.76', d:'16 Dec 2026', t:'Steadier Spotlight and Shape', n:['Following by itself: the Spotlight and the Shape’s rings move more smoothly with the player — about 40% less wobble from one moment to the next, just as accurate']},
     {v:'4.75', d:'16 Dec 2026', t:'Change a drawing after it’s drawn', n:['Clips: while drawing, tap any drawing you’ve made to pick it (a dotted box goes round it) — then drag it to move it, change its colour, add words on it (e.g. “Run in behind”), make it bigger or smaller, or delete it','Text: tap it to change the words, or make it bigger or smaller','Spotlight and Shape: change how long it follows (cut it shorter, or follow on further by itself)','Each set of drawings has a ✏ to open them again and change them','The Spotlight now lights up the player without darkening the rest of the picture']},
     {v:'4.74', d:'16 Dec 2026', t:'Pick a player to follow', n:['Clips: with the Spotlight or Shape tool, every player in the frozen picture gets a dotted box — tap a box and the Spotlight (or the shape’s ring) goes exactly on that player, his feet and his height, so ⚡ Follow by itself locks on to the right one','Tapping anywhere else still works as before','Following by itself: a ring never takes a player another ring of the shape is already on, and a player hidden behind someone keeps going at his pace until he comes back out']},
@@ -25773,7 +25823,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         })()},
         {label:'Colour of every ' + (match ? 'match' : 'training') + ' day…', fn:function(){ seSetup(s, match ? 'match' : 'train'); }},
         {label:match ? 'Make it a training day' : 'Make it a match day', fn:function(){ const nt = match ? 'train' : 'match'; setDay({type:nt === info.regular ? null : nt}); }},
-      ]);
+      ].concat(info.off ? [] : [{head:'Add one you already made'}].concat((match ? ['lineup', 'pregame'] : ['session']).map(function(k){
+        return {label:'A ' + SE_KIND_LBL[k].toLowerCase() + ' you already made…', fn:function(){ seLinkPick(k, s, info); }};
+      }))));
     });
     const fx = match ? seFixture(info) : null;
     card.append(h('div', {class:'se-day-head'},
@@ -25803,6 +25855,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         card.appendChild(h('div', {class:'se-fix se-fix-edit'}, combo, ha));
       }
     }
+    return seDayRowify(card, s, info, ro, menuBtn, match, today);
     if(!info.off || info.it.session.length || info.it.lineup.length || info.it.pregame.length || info.it.video.length){
       const kinds = match ? ['lineup', 'pregame', 'video'] : ['session'];
       ['session', 'lineup', 'pregame', 'video'].forEach(function(k){ if(kinds.indexOf(k) === -1 && info.it[k].length) kinds.push(k); });
@@ -25826,6 +25879,32 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         row.appendChild(list); card.appendChild(row);
       });
     }
+    return card;
+  }
+  /* (v4.77) a training or game as one line: the date · what it is · the session or the opponent · what's made ✓ / still to make + · ⋯ */
+  function seDayRowify(card, s, info, ro, menuBtn, match, today){
+    const fix = card.querySelector('.se-fix');
+    card.innerHTML = ''; card.classList.add('se-r');
+    const d = seDate(info.iso);
+    const dateEl = h('div', {class:'se-r-date'}, h('span', {class:'se-r-dow', text:['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]}), h('span', {class:'se-r-num', text:String(d.getDate())}));
+    const typeEl = h('div', {class:'se-r-type'}, h('span', {class:'se-day-type', text:match ? 'Match' : 'Training'}), today ? h('span', {class:'se-day-today', text:'Today'}) : null);
+    const main = h('div', {class:'se-r-main'});
+    if(info.off) main.appendChild(h('span', {class:'se-r-muted', text:info.o && info.o.moved ? 'Moved to ' + seDayName(info.o.moved) : match ? 'Game off' : 'No training'}));
+    else if(match){ if(fix) main.appendChild(fix); }
+    else if(info.it.session.length) info.it.session.forEach(function(x){
+      const tt = seItemTitle('session', x), th = x.plan && x.plan.focus ? clean(x.plan.focus.phase) : '';
+      main.appendChild(h('button', {type:'button', class:'se-r-title', title:'Open “' + tt + '”', onclick:function(){ seOpenItem('session', x); }}, tt, th && th !== tt ? h('span', {class:'se-r-th', text:'Phase of play · ' + th}) : null));
+    });
+    else main.appendChild(h('span', {class:'se-r-muted', text:'No session yet'}));
+    const acts = h('div', {class:'se-r-acts'});
+    const kinds = match ? ['lineup', 'pregame', 'video'] : ['session'];
+    ['session', 'lineup', 'pregame', 'video'].forEach(function(k){ if(kinds.indexOf(k) === -1 && info.it[k].length) kinds.push(k); });
+    kinds.forEach(function(k){
+      const items = info.it[k], lbl = SE_KIND_LBL[k];
+      items.forEach(function(x, i){ const tt = seItemTitle(k, x); acts.appendChild(h('button', {type:'button', class:'se-chip done', title:'Open “' + tt + '”', onclick:function(){ seOpenItem(k, x); }}, '✓ ' + lbl + (items.length > 1 ? ' ' + (i + 1) : ''))); });
+      if(!items.length && !ro && !info.off) acts.appendChild(h('button', {type:'button', class:'se-chip', title:'Start a ' + lbl.toLowerCase() + ' for ' + seDayName(info.iso), text:'+ ' + lbl, onclick:function(){ seNewItem(k, s, info); }}));
+    });
+    card.append(dateEl, typeEl, main, acts, menuBtn || h('span'));
     return card;
   }
   function seBreakBanner(s, mon, brk, ro){
@@ -26021,7 +26100,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(wkMore) wkMore.addEventListener('click', function(e){ e.stopPropagation(); seWeekMenu(wkMore, s, mon, ix); });
       if(bl[0]) w.style.setProperty('--blk', bl[0].color || SE_COLOURS[0]);
       const side = h('div', {class:'se-wk-side'},
-        h('div', {class:'se-wk-num'}, 'Week ' + (wi + 1), isNow ? h('span', {class:'se-now', text:'This week'}) : null, h('span', {class:'se-sp'}), wkMore),
+        h('div', {class:'se-wk-num'}, 'Week ' + (wi + 1), isNow ? h('span', {class:'se-now', text:'This week'}) : null),
         h('div', {class:'se-wk-dates', text:seRange(mon)}),
         bl.map(function(b){
           const n = Math.round((seDate(mon) - seDate(b.from)) / 6048e5) + 1;
@@ -26029,11 +26108,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             h('span', {class:'se-wk-blk-t', text:b.name || 'Theme'}), h('span', {class:'se-wk-blk-n', text:'Week ' + n + ' of ' + (+b.weeks || 1)}));
         }));
       const main = h('div', {class:'se-wk-main'});
-      const dl = h('div', {class:'se-days'});
+      const dl = h('div', {class:'se-days se-rows'});
       if(brk) main.appendChild(seBreakBanner(s, mon, brk, ro));
       days.forEach(function(info){ dl.appendChild(seDayCard(s, info, ro)); });
       if(!days.length && !brk) dl.appendChild(h('div', {class:'se-day-none', text:'Nothing planned this week'}));
-      seMasonry(dl);
       if(days.length) main.appendChild(dl);
       const note = clean(s.notes[mon]);
       const foot = h('div', {class:'se-wk-foot'});
@@ -26060,7 +26138,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         });
         foot.append(ta, add);
       } else if(note) foot.appendChild(h('div', {class:'se-note-ro', text:note}));
-      if(foot.childNodes.length) main.appendChild(foot);
+      if(foot.childNodes.length) side.appendChild(foot);
+      if(wkMore) side.appendChild(wkMore);
       w.append(side, main);
       list.appendChild(w);
     });
@@ -26292,10 +26371,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       h('span', {class:'home-head-spacer'})));
     if(clean(s.notes[mon])) box.appendChild(h('p', {class:'hw-note', text:clean(s.notes[mon])}));
     if(wd.brk) box.appendChild(seBreakBanner(s, mon, wd.brk, ro));
-    const dl = h('div', {class:'se-days hw-days'});
+    const dl = h('div', {class:'se-days hw-days se-rows'});
     days.forEach(function(info){ dl.appendChild(seDayCard(s, info, ro, true)); });
     if(!days.length && !wd.brk) dl.appendChild(h('div', {class:'se-day-none', text:'Nothing planned this week'}));
-    seMasonry(dl);
     if(days.length) box.appendChild(dl);
   }
   document.getElementById('homeSeasonBtn').addEventListener('click', function(){ seasonOpen(); });
