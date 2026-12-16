@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216131020">
+<meta name="hufc-build" content="20261216131440">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -208,6 +208,56 @@ This typically indicates that your device does not have a healthy Internet conne
   const invites = new Map();
   const inviteId = function(name, email){ email = String(email || '').trim().toLowerCase(); return email ? email : 'name~' + String(name || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
   const norm = function(t){ return String(t || '').trim().toLowerCase().replace(/\s+/g, ' '); };
+  /* (v4.83) a coach who signed up without a name is shown by name, never by their email: the name on the club roster,
+     on the admin's approval, or the club's coach that their email matches ("kpopovic@…" → Kristian Popovic) */
+  const plainKey = function(n){ return norm(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z\s]/g, '').trim(); };
+  function knownNames(){
+    const out = [];
+    invites.forEach(function(v){ if(v && v.name) out.push(v.name); });
+    approved.forEach(function(v){ if(v && v.name) out.push(v.name); });
+    try{ (window.HUFC_CLUB_COACHES || []).forEach(function(n){ out.push(n); }); }catch(e){}
+    return out;
+  }
+  function guessName(email){
+    const pre = String(email || '').split('@')[0].toLowerCase(), letters = pre.replace(/[^a-z]/g, '');
+    if(letters.length < 3) return '';
+    const hits = [], keys = [];
+    knownNames().forEach(function(n){
+      const k = plainKey(n), w = k.split(' ').filter(Boolean);
+      if(w.length < 2 || keys.indexOf(k) !== -1) return;
+      const first = w[0], last = w[w.length - 1];
+      const ok = (last.length >= 4 && letters.indexOf(last) !== -1 && (last.length >= 5 || letters.indexOf(first) !== -1 || letters.charAt(0) === first.charAt(0)))
+        || (first.length >= 4 && letters.indexOf(first) === 0);
+      if(ok){ keys.push(k); hits.push(String(n).trim()); }
+    });
+    if(hits.length === 1) return hits[0];
+    /* "kristian.popovic" reads as a name on its own */
+    const bits = pre.split(/[._-]+/);
+    if(bits.length >= 2 && bits.every(function(p){ return /^[a-z]{2,}$/.test(p); })) return bits.map(function(p){ return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ');
+    return '';
+  }
+  function nameOf(c, uid){
+    if(!c) return '';
+    if(c.name) return c.name;
+    const inv = inviteFor(c), ap = uid ? approved.get(uid) : null;
+    return (inv && inv.name) || (ap && ap.name) || guessName(c.email) || String(c.email || '').split('@')[0];
+  }
+  /* and the name is put on their account for good: by the admin's planner for any coach, by a coach's own planner for themselves */
+  const healed = new Set(); let healT = 0;
+  function healNames(){
+    if(!me || !online()) return;
+    coaches.forEach(function(c, uid){
+      if(!c || c.name || healed.has(uid)) return;
+      const self = uid === me.uid;
+      if(!self && !me.admin) return;
+      const inv = inviteFor(c), ap = approved.get(uid);
+      const n = String((self ? (mine && mine.name) || (inv && inv.name) || guessName(me.email) : (inv && inv.name) || (ap && ap.name) || guessName(c.email)) || '').trim().slice(0, 60);
+      if(!n) return;
+      healed.add(uid);
+      const d = self ? {name:n, email:me.email || ''} : {name:n};
+      timed(FB.setDoc(FB.doc(fs, 'users', uid), d, {merge:true})).then(function(){ if(self) me.name = n; }).catch(function(){ healed.delete(uid); });
+    });
+  }
   function inviteFor(c){
     const e = norm(c.email), n = norm(c.name);
     let hit = null;
@@ -247,7 +297,7 @@ This typically indicates that your device does not have a healthy Internet conne
   /* ---- approval: the admin lets each new coach into the club library ---- */
   let member = null, memberKnown = Promise.resolve(), memberRes = null, memberUnsub = null, mine = null, mineG = '';
   const approved = new Map();   /* the admin's view: uid -> approval */
-  function changed(){ window.dispatchEvent(new Event('hufc-cloud-changed')); }
+  function changed(){ window.dispatchEvent(new Event('hufc-cloud-changed')); clearTimeout(healT); healT = setTimeout(healNames, 4000); }
   let inviteUnsub = null;
   function stopMember(){ try{ memberUnsub && memberUnsub(); }catch(e){} try{ inviteUnsub && inviteUnsub(); }catch(e){} memberUnsub = null; inviteUnsub = null; approved.clear(); invites.clear(); mine = null; mineG = ''; triedInvite = false; }
   /* the teams this coach may work in: what the admin confirmed (null: no limit — the admin, or not signed in / not approved yet) */
@@ -455,15 +505,15 @@ This typically indicates that your device does not have a healthy Internet conne
     who:function(){ return me ? {uid:me.uid, admin:me.admin} : null; },
     knows:function(uid){ return sources.has(uid); },
     member:function(){ return member; },
-    name:function(){ if(!me) return ''; if(me.name != null) return me.name; const c = coaches.get(me.uid); return c && c.name || ''; },
+    name:function(){ if(!me) return ''; if(me.name) return me.name; const c = coaches.get(me.uid); return c && c.name || (mine && mine.name) || guessName(me.email) || (me.name != null ? me.name : ''); },
     setName:setName, roster:rosterList, invite:invite, uninvite:uninvite, nameCoach:nameCoach,
     allowedGroups:allowedGroups, isTD:isTD, tdGroups:function(){ return TD_GROUPS.slice(); },
     decidedAt:function(){ return mine && +mine.at || 0; },   /* when the club admin last decided this coach's teams */
     coaches:coachList, approve:approve, revoke:revoke,
     /* everyone in the club library you could add as a collaborator */
-    clubCoaches:function(){ const out = []; coaches.forEach(function(c, uid){ if(me && uid === me.uid) return; out.push({uid:uid, name:c.name || String(c.email || '').split('@')[0], email:c.email || '', groups:Array.isArray(c.groups) ? c.groups.slice() : []}); }); return out.sort(function(a, b){ return a.name.localeCompare(b.name); }); },
+    clubCoaches:function(){ const out = []; coaches.forEach(function(c, uid){ if(me && uid === me.uid) return; out.push({uid:uid, name:nameOf(c, uid), email:c.email || '', groups:Array.isArray(c.groups) ? c.groups.slice() : []}); }); return out.sort(function(a, b){ return a.name.localeCompare(b.name); }); },
     coachGroups:function(uid){ const c = coaches.get(uid); return c && Array.isArray(c.groups) ? c.groups.slice() : []; },
-    coachName:function(uid){ const c = coaches.get(uid); return c ? (c.name || String(c.email || '').split('@')[0]) : ''; },
+    coachName:function(uid){ const c = coaches.get(uid); return c ? nameOf(c, uid) : ''; },
     ready:function(){ return authReady; },
     onAuth:function(cb){ authCbs.push(cb); if(authReady){ try{ cb(me); }catch(e){} } },
     signIn:async function(email, pw){ try{ await FB.signInWithEmailAndPassword(auth, String(email).trim(), pw); return null; }catch(e){ return friendly(e); } },
@@ -475,7 +525,7 @@ This typically indicates that your device does not have a healthy Internet conne
         let cb = 0, cn = 0;
         src.docs.forEach(function(d, k){ let t = ''; try{ t = src.body(k) || ''; }catch(e){} cb += t.length + 2 * String((d && d.path) || k).length + 160; cn++; });
         const c = coaches.get(uid) || (me && uid === me.uid ? {name:(mine && mine.name) || me.displayName || '', email:me.email} : null);
-        by.push({uid:uid, name:(c && (c.name || String(c.email || '').split('@')[0])) || 'A coach', bytes:cb, items:cn});
+        by.push({uid:uid, name:(c && nameOf(c, uid)) || 'A coach', bytes:cb, items:cn});
         b += cb; n += cn;
       });
       coaches.forEach(function(c){ b += 300; });
@@ -495,7 +545,7 @@ This typically indicates that your device does not have a healthy Internet conne
       coaches.forEach(function(c, uid){
         if(me && uid === me.uid) return; const l = c && c.live; if(!l || !l.at) return;
         const ap = approved.get(uid), inv = inviteFor(c);
-        out.push({uid:uid, name:c.name || (inv && inv.name) || (ap && ap.name) || String(c.email || '').split('@')[0] || 'A coach', at:+l.at, on:l.on || '', doing:l.doing || '', idle:!!l.idle, off:!!l.off});
+        out.push({uid:uid, name:nameOf(c, uid) || 'A coach', at:+l.at, on:l.on || '', doing:l.doing || '', idle:!!l.idle, off:!!l.off});
       });
       return out.sort(function(a, b){ return b.at - a.at; });
     },
@@ -14524,6 +14574,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* lists the session plan uses too, so they are functions (ready before this part of the script has run) */
   /* the coaches to pick from: the club's coaches, first and last names only (you first) */
   const CLUB_COACHES = ['David Ambelidis', 'Kristian Popovic', 'Mauricio Novak', 'Sai Gottipati', 'Sam Nockles'];
+  try{ window.HUFC_CLUB_COACHES = CLUB_COACHES; }catch(e){}   /* (so a coach who signed up without a name is shown by it) */
   /* names the club once had spelt wrong, put right in plans saved before the fix */
   function coachFix(v){ return typeof v === 'string' ? v.replace(/\bNovack\b/g, 'Novak') : v; }
   function coachNames(){
@@ -22088,6 +22139,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.83', d:'16 Dec 2026', t:'Coaches shown by name, not email', n:['A coach whose account has no name (e.g. Kristian) shows by their name everywhere — on their sessions, as a collaborator, in On the app now and in Coaches — taken from the club roster, their approval, or the club’s coach that their email matches','The admin’s planner puts that name on their account for good, so every coach sees it']},
     {v:'4.82', d:'16 Dec 2026', t:'Sessions page back to how it was', n:['The Sessions page is back to the cards it had this morning — no list view, phase buttons, Training balance or coloured cards (any phase of play you set on a session is still kept in the session)']},
     {v:'4.81', d:'16 Dec 2026', t:'Colour on the session cards', n:['In the Cards view each session wears its phase of play colour along the top, with the phase tag above its name (green in possession, red out of possession, yellow transitions, blue set pieces)','The phase buttons and Training balance work in the Cards view too']},
     {v:'4.80', d:'16 Dec 2026', t:'A cleaner Sessions page', n:['Sessions are now a list under week headings (the season calendar’s week numbers), newest first: the day, the session, its phase of play, when and where, teams, coaches, and how long','Each phase of play has a colour — green in possession, red out of possession, yellow transitions, blue set pieces — and the buttons above the list show only that phase (with how many you have of each)','A Training balance bar shows how your sessions split between in possession, out of possession, transitions and set pieces','Set a session’s phase of play from its ⋯ menu','Prefer the old look? Tap Cards next to the search box (List brings this back)']},
