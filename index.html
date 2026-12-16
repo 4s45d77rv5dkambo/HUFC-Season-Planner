@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261217085844">
+<meta name="hufc-build" content="20261217093927">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -226,8 +226,10 @@ This typically indicates that your device does not have a healthy Internet conne
       const k = plainKey(n), w = k.split(' ').filter(Boolean);
       if(w.length < 2 || keys.indexOf(k) !== -1) return;
       const first = w[0], last = w[w.length - 1];
-      const ok = (last.length >= 4 && letters.indexOf(last) !== -1 && (last.length >= 5 || letters.indexOf(first) !== -1 || letters.charAt(0) === first.charAt(0)))
-        || (first.length >= 4 && letters.indexOf(first) === 0);
+      /* what's left of the email once the name is out must fit that coach too ("sam.novak" isn't Mauricio Novak, "davidsmith" isn't David Ambelidis) */
+      const rest = function(part){ const i = letters.indexOf(part); return (letters.slice(0, i) + letters.slice(i + part.length)).replace(/heidelberg|hufc|football|soccer|coach|fc$/g, ''); };
+      const ok = (last.length >= 4 && letters.indexOf(last) !== -1 && (function(r){ return r ? first.indexOf(r) === 0 || r.indexOf(first) === 0 : last.length >= 5; })(rest(last)))
+        || (first.length >= 4 && letters.indexOf(first) === 0 && last.indexOf(rest(first)) === 0);
       if(ok){ keys.push(k); hits.push(String(n).trim()); }
     });
     if(hits.length === 1) return hits[0];
@@ -246,7 +248,7 @@ This typically indicates that your device does not have a healthy Internet conne
   /* and the name is put on their account for good: by the admin's planner for any coach, by a coach's own planner for themselves */
   const healed = new Set(); let healT = 0;
   function healNames(){
-    if(!me || !online()) return;
+    if(!me || !online() || coachServerRes) return;   /* (only once the club's own list is in, so an old copy on this device never writes over a name) */
     coaches.forEach(function(c, uid){
       if(!c || (c.name && !isMail(c.name)) || healed.has(uid)) return;
       const self = uid === me.uid;
@@ -15763,9 +15765,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     luRender(); luSaveNow();
     try{ renderFolderPick(); renderOwnerLines(); clubSyncSoon(); }catch(e){}
-    setTimeout(luMatchSquad, 0);
+    const took = luMatchSquad();   /* (straight away, so the message below says what happened and its Undo stays) */
     const sq2 = sqFor(g), n = sq2 && sq2.players ? sq2.players.length : 0;
-    showToast(swapped ? (n ? g + ' lineup · the ' + g + ' squad is in' : g + ' lineup · no ' + g + ' squad saved yet — add players in Squads') : g + ' lineup · your players stay as they are', function(){
+    showToast(took ? g + ' lineup · the ' + g + ' matchday squad is in' : swapped ? (n ? g + ' lineup · the ' + g + ' squad is in' : g + ' lineup · no ' + g + ' squad saved yet — add players in Squads') : g + ' lineup · your players stay as they are', function(){
       lu = luNormalize(JSON.parse(snap)); luRender(); luSaveNow();
       try{ renderFolderPick(); renderOwnerLines(); }catch(e){}
     });
@@ -21520,6 +21522,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function coachesOpen(){ if(!coachModal) return; openRows = {}; renderCoaches(); renderRoster(); openModal(coachModal); }
   function renderCoaches(){
     const list = document.getElementById('coachList'); if(!list || !CLOUD) return;
+    /* a name being typed stays when the list refreshes (it does each time a coach opens their planner) */
+    const typed = {};
+    Array.prototype.forEach.call(list.querySelectorAll('.coach-name-row input'), function(i){ const on = document.activeElement === i; if(on || i.value !== i.dataset.was) typed[i.dataset.uid] = {v:i.value, was:i.dataset.was, on:on, a:i.selectionStart, b:i.selectionEnd}; });
     list.innerHTML = '';
     const cs = CLOUD.coaches();
     if(!cs.length){ list.appendChild(h('p', {class:'coach-empty', text:'No other coaches yet. Send them the app link — when they make an account they appear here for you to approve.'})); return; }
@@ -21615,6 +21620,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
             act(sv, function(){ return CLOUD.nameCoach(c.uid, n); }, (c.email || 'That coach') + ' now shows as ' + n);
           };
           inp.addEventListener('keydown', function(ev){ if(ev.key === 'Enter') sv.click(); });
+          inp.dataset.uid = c.uid; inp.dataset.was = inp.value;
+          const t = typed[c.uid];
+          if(t){ if(t.v !== t.was) inp.value = t.v; if(t.on) setTimeout(function(){ try{ inp.focus({preventScroll:true}); inp.setSelectionRange(t.a, t.b); }catch(e){} }, 0); }
           return h('div', {class:'coach-name-row'}, h('span', {class:'coach-name-lbl', text:'Name'}), inp, sv);
         })() : '',
         chips, h('div', {class:'coach-groups'}, tdBtn),
@@ -22310,6 +22318,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.87', d:'17 Dec 2026', t:'Fixes from the daily check', n:['Lineups: when you move a lineup to another team and that team’s matchday squad comes in, the message says so and has Undo, which puts your players back where they were','Coaches: a new coach who shares a first name or surname with one of our coaches (e.g. a David Smith or a Sam Novak) is no longer shown, and saved, under our coach’s name','Coaches: a coach’s name you’re typing stays in the box when the list refreshes (it was wiped each time another coach opened their planner)']},
     {v:'4.86', d:'17 Dec 2026', t:'Add a player from any squad', n:['In a lineup, + Add player opens a list of the squads — this team first, then a tab for each age group — with a search box for every squad','Tap a player to put them in the lineup (players from another team show “playing up” or “playing down”; injured or unavailable players say so); tap as many as you like, then Done','Type a name instead still gives you an empty row to type into']},
     {v:'4.85', d:'17 Dec 2026', t:'Playing up in lineups', n:['A player you move into a team’s matchday squad (Squads → Matchday squads) is in that team’s lineups: their squad list and Squad window show them (e.g. “U18 · playing up” in a U20 lineup), without moving them out of their own team','Typing a name in a lineup suggests every player at the club — your team first, then this game’s players from other teams, then everyone else with their team','A lineup takes its matchday squad again if you change its date or its team']},
     {v:'4.84', d:'16 Dec 2026', t:'Kristian by name', n:['A coach whose account has their email as their name (like Kristian’s) now shows by their real name, and the admin’s planner puts it on their account','Coaches: Edit a coach to type or change their name']},
