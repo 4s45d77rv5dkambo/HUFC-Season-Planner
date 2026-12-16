@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216132122">
+<meta name="hufc-build" content="20261217085316">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3137,6 +3137,8 @@ span.av-chip{cursor:default;}
 .lu-squad-table tr.av-row-out .lu-name-cell input{color:#9b1c14; text-decoration:line-through; text-decoration-color:rgba(179,38,30,.5);}
 .lu-name-cell .av-chip{height:20px; padding:0 7px; font-size:11.5px;}
 .sq-c-av{width:1%; white-space:nowrap;}
+.sq-md-tag{display:inline-block; margin-top:2px; padding:1px 7px; border-radius:99px; background:var(--black, #0d0e0f); color:var(--yellow, #ffd400); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:11.5px; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap;}
+#sqRows input[readonly]{background:transparent; border-color:transparent;}
 .sq-count.av-has-out{color:#b3261e; font-weight:600;}
 /* the red/orange mark on the pitch: for the coach, not the players */
 .pg-show .lu-out-mark, .pg-show-lu .lu-out-mark{display:none;}
@@ -15683,10 +15685,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       /* only today's and future lineups follow Matchday squads: a past lineup never changes */
       const now = new Date(), today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
       if(iso < today) return false;
-      const team = groupOf(lu), md = tgMatchFor(iso, team);
-      if(!md || !md.players.length || (+lu.mdAt || 0) >= md.savedAt) return false;
+      const team = groupOf(lu), md = tgMatchFor(iso, team), mk = iso + '|' + team;
+      if(lu.mdAt && !lu.mdKey) lu.mdKey = mk;   /* (older lineups: the squad they took was this day's) */
+      if(!md || !md.players.length || (lu.mdKey === mk && (+lu.mdAt || 0) >= md.savedAt)) return false;
       sqApplyToLineup(md.players);
-      lu.mdAt = md.savedAt;
+      lu.mdAt = md.savedAt; lu.mdKey = mk;
       luRender(); luSaveQuiet();
       showToast('Squad from Squads → Matchday squads (' + team + ', ' + md.players.length + ' players)');
       return true;
@@ -16286,12 +16289,53 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const sq = sqFor(sqTeam()); if(!sq) return null;
     return sq.players.find(function(r){ return gtKey(r.name) === k; }) || null;
   }
+  /* (v4.85) players from another team who are in this lineup's matchday squad (Squads → Matchday squads, that day; no date: any coming one)
+     or already in this lineup — they're in this lineup's squad list too, without changing their own team */
+  function sqUpDown(from, team){
+    const a = AGE_GROUPS.indexOf(from), b = AGE_GROUPS.indexOf(team);
+    return (from ? from + ' · ' : '') + (a !== -1 && b !== -1 && a !== b ? (a < b ? 'playing up' : 'playing down') : 'matchday squad');
+  }
+  function sqLuExtras(){
+    if(!lu) return [];
+    const team = sqTeam(), sq = sqFor(team), have = {}, out = [];
+    ((sq && sq.players) || []).forEach(function(r){ const k = gtKey(r.name); if(k) have[k] = 1; });
+    let home = {}; try{ tgPlayers().forEach(function(p){ home[p.key] = p; }); }catch(e){}
+    let gone = {}; try{ gone = tgGoneKeys(); }catch(e){}
+    const add = function(r){
+      const k = gtKey(r && r.name); if(!k || have[k] || gone[k]) return; have[k] = 1;
+      const hp = home[k];
+      out.push({name:clean(r.name), num:clean(r.num) || (hp && clean(hp.num)) || '', pos:clean(r.pos) || (hp && clean(hp.pos)) || '', md:true, from:(hp && hp.squad) || ''});
+    };
+    try{
+      if(team && typeof tgMatchFor === 'function'){
+        const iso = luDateToIso(clean(lu.meta.date));
+        if(iso){ const md = tgMatchFor(iso, team); if(md) md.players.forEach(add); }
+        else {
+          const today = tgIso(new Date()), days = {};
+          tgAll().forEach(function(o){ if(o.tg === 'match' && o.team === team && o.date >= today) days[o.date] = 1; });
+          Object.keys(days).sort().forEach(function(d){ const md = tgMatchFor(d, team); if(md) md.players.forEach(add); });
+        }
+      }
+    }catch(e){}
+    lu.squad.forEach(add);
+    return out;
+  }
+  const sqOwn = function(list){ return list.filter(function(r){ return !r.md; }).map(function(r){ const o = Object.assign({}, r); delete o.md; delete o.from; return o; }); };
   function sqNames(except){
     const dl = document.getElementById('luRosterNames'); if(!dl) return;
     dl.innerHTML = '';
     const sq = lu ? sqFor(sqTeam()) : null;
     const taken = {}; if(lu) lu.squad.forEach(function(q){ if(q !== except && gtKey(q.name)) taken[gtKey(q.name)] = 1; });
-    if(sq) sqSorted(sq.players).forEach(function(r){ if(!taken[gtKey(r.name)]) dl.appendChild(h('option', {value:r.name})); });
+    if(sq) sqSorted(sq.players).forEach(function(r){ if(!taken[gtKey(r.name)]){ taken[gtKey(r.name)] = 1; dl.appendChild(h('option', {value:r.name})); } });
+    if(!lu) return;
+    /* then this game's players from other teams, then everyone else at the club (so anyone can be named, e.g. playing up) */
+    const team = sqTeam();
+    try{ sqLuExtras().forEach(function(r){ const k = gtKey(r.name); if(taken[k]) return; taken[k] = 1; dl.appendChild(h('option', {value:r.name, label:sqUpDown(r.from, team)})); }); }catch(e){}
+    try{
+      tgPlayers().filter(function(p){ return p.squad && p.squad !== team && !taken[p.key]; })
+        .sort(function(a, b){ return Math.abs(AGE_GROUPS.indexOf(a.squad) - AGE_GROUPS.indexOf(team)) - Math.abs(AGE_GROUPS.indexOf(b.squad) - AGE_GROUPS.indexOf(team)) || clean(a.name).localeCompare(clean(b.name)); })
+        .forEach(function(p){ taken[p.key] = 1; dl.appendChild(h('option', {value:p.name, label:p.squad})); });
+    }catch(e){}
   }
   /* put these saved players in the lineup: players already in it keep their place; new ones take the empty rows (so the first ones start) */
   function sqApplyToLineup(picked){
@@ -16327,8 +16371,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       ? 'Everyone you name in a lineup is saved here automatically. Tick who is in this game, then press the button at the bottom — players already in this lineup are ticked. You can add the rest of your squad below.'
       : 'No players yet. Type names in the lineup’s squad list and they are saved here automatically, or add players below.';
     sqWork.forEach(function(r, i){
-      const save = function(){ sqStore(team, sqWork); };
-      const inp = function(key, ph, cls){ return h('input', {type:'text', class:cls || '', value:r[key] || '', placeholder:ph, 'aria-label':ph,
+      const save = function(){ sqStore(team, sqOwn(sqWork)); };
+      const inp = function(key, ph, cls){ return h('input', {type:'text', class:cls || '', value:r[key] || '', placeholder:ph, 'aria-label':ph, readonly:r.md ? 'readonly' : null,
         oninput:function(e){ if(key === 'name') luCapName(e.target); r[key] = e.target.value; clearTimeout(sqRender._t); sqRender._t = setTimeout(save, 400); },
         onchange:key !== 'name' ? null : function(){
           const k = gtKey(r.name), j = sqWork.findIndex(function(o, n){ return n !== i && gtKey(o.name) === k; });
@@ -16345,13 +16389,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       rows.appendChild(h('tr', null,
         h('td', {class:'sq-c-tick'}, cb),
         h('td', {class:'sq-c-num'}, inp('num', '#')),
-        h('td', null, inp('name', 'Player name')),
+        h('td', null, inp('name', 'Player name'), r.md ? h('span', {class:'sq-md-tag', text:sqUpDown(r.from, team)}) : null),
         h('td', {class:'sq-c-pos'}, inp('pos', 'Pos')),
         h('td', {class:'sq-c-av'}, clean(r.name) ? avChip(team, r.name) : null),
-        h('td', {class:'sq-c-x'}, h('button', {type:'button', class:'icon-btn danger', title:clean(r.name) ? 'Remove ' + clean(r.name) + ' from the squad (and everywhere else, for every coach)' : 'Remove this row', 'aria-label':'Remove ' + (r.name || 'player'), text:'✕', onclick:function(){
+        r.md ? h('td', {class:'sq-c-x'}) : h('td', {class:'sq-c-x'}, h('button', {type:'button', class:'icon-btn danger', title:clean(r.name) ? 'Remove ' + clean(r.name) + ' from the squad (and everywhere else, for every coach)' : 'Remove this row', 'aria-label':'Remove ' + (r.name || 'player'), text:'✕', onclick:function(){
           /* a named player: taken off properly, everywhere (as Squads → Players → Remove) */
           if(clean(r.name) && typeof tgRemovePlayer === 'function'){
-            clearTimeout(sqRender._t); sqStore(team, sqWork);
+            clearTimeout(sqRender._t); sqStore(team, sqOwn(sqWork));
             const k = gtKey(r.name), nm = clean(r.name);
             tgRemovePlayer({key:k, name:nm, squad:team || ''}, function(removed){
               const sq = sqFor(team), keep = {};
@@ -16361,6 +16405,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
               } else if(sq){
                 sqWork.forEach(function(o, n){ if(sqTick[n]) keep[gtKey(o.name)] = 1; });
                 sqWork = sqSorted(sq.players).map(function(o){ return Object.assign({}, o); });
+                try{ sqWork = sqWork.concat(sqLuExtras()); }catch(e){}
                 sqTick = {}; sqWork.forEach(function(o, n){ if(keep[gtKey(o.name)]) sqTick[n] = true; });
               }
               if(!sqModal.hidden) sqRender();
@@ -16369,8 +16414,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
           }
           const gone = sqWork.splice(i, 1)[0];
           const t = {}; Object.keys(sqTick).forEach(function(k){ const n = +k; if(n < i) t[n] = sqTick[k]; else if(n > i) t[n - 1] = sqTick[k]; }); sqTick = t;
-          sqStore(team, sqWork); sqRender();
-          showToast('Removed ' + (clean(gone.name) || 'player') + ' from your squad', function(){ sqWork.splice(i, 0, gone); sqStore(team, sqWork); sqRender(); });
+          sqStore(team, sqOwn(sqWork)); sqRender();
+          showToast('Removed ' + (clean(gone.name) || 'player') + ' from your squad', function(){ sqWork.splice(i, 0, gone); sqStore(team, sqOwn(sqWork)); sqRender(); });
         }}))));
     });
     sqCount();
@@ -16388,6 +16433,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     sqKeep(lu.squad);              /* the players typed in this lineup are always in the list */
     const sq = sqFor(sqTeam());
     sqWork = sq ? sqSorted(sq.players).map(function(r){ return Object.assign({}, r); }) : [];   /* (keeps foot and date of birth) */
+    try{ sqWork = sqWork.concat(sqLuExtras()); }catch(e){}   /* (v4.85) + this game's players from other teams (playing up / down) */
     const inLu = {}; lu.squad.forEach(function(p){ const k = gtKey(p.name); if(k) inLu[k] = 1; });
     const any = Object.keys(inLu).length;
     sqTick = {};
@@ -16415,7 +16461,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(k in have){ const r = sqWork[have[k]]; if(clean(p.num) && p.num !== r.num){ r.num = clean(p.num); updated++; } if(clean(p.pos) && p.pos !== r.pos){ r.pos = clean(p.pos); } sqTick[have[k]] = true; }
       else { sqWork.push({name:clean(p.name), num:clean(p.num), pos:clean(p.pos)}); sqTick[sqWork.length - 1] = true; have[k] = sqWork.length - 1; added++; }
     });
-    sqStore(sqTeam(), sqWork);
+    sqStore(sqTeam(), sqOwn(sqWork));
     sqWork = sqSorted(sqWork);
     const inLu = {}; lu.squad.forEach(function(p){ const k = gtKey(p.name); if(k) inLu[k] = 1; });
     sqTick = {}; sqWork.forEach(function(r, i){ sqTick[i] = !!inLu[gtKey(r.name)]; });
@@ -22160,6 +22206,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.85', d:'17 Dec 2026', t:'Playing up in lineups', n:['A player you move into a team’s matchday squad (Squads → Matchday squads) is in that team’s lineups: their squad list and Squad window show them (e.g. “U18 · playing up” in a U20 lineup), without moving them out of their own team','Typing a name in a lineup suggests every player at the club — your team first, then this game’s players from other teams, then everyone else with their team','A lineup takes its matchday squad again if you change its date or its team']},
     {v:'4.84', d:'16 Dec 2026', t:'Kristian by name', n:['A coach whose account has their email as their name (like Kristian’s) now shows by their real name, and the admin’s planner puts it on their account','Coaches: Edit a coach to type or change their name']},
     {v:'4.83', d:'16 Dec 2026', t:'Coaches shown by name, not email', n:['A coach whose account has no name (e.g. Kristian) shows by their name everywhere — on their sessions, as a collaborator, in On the app now and in Coaches — taken from the club roster, their approval, or the club’s coach that their email matches','The admin’s planner puts that name on their account for good, so every coach sees it']},
     {v:'4.82', d:'16 Dec 2026', t:'Sessions page back to how it was', n:['The Sessions page is back to the cards it had this morning — no list view, phase buttons, Training balance or coloured cards (any phase of play you set on a session is still kept in the session)']},
