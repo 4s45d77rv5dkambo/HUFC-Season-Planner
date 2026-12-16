@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216131440">
+<meta name="hufc-build" content="20261216132122">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -236,9 +236,10 @@ This typically indicates that your device does not have a healthy Internet conne
     if(bits.length >= 2 && bits.every(function(p){ return /^[a-z]{2,}$/.test(p); })) return bits.map(function(p){ return p.charAt(0).toUpperCase() + p.slice(1); }).join(' ');
     return '';
   }
+  const isMail = function(t){ return /@/.test(String(t || '')); };
   function nameOf(c, uid){
     if(!c) return '';
-    if(c.name) return c.name;
+    if(c.name && !isMail(c.name)) return c.name;
     const inv = inviteFor(c), ap = uid ? approved.get(uid) : null;
     return (inv && inv.name) || (ap && ap.name) || guessName(c.email) || String(c.email || '').split('@')[0];
   }
@@ -247,7 +248,7 @@ This typically indicates that your device does not have a healthy Internet conne
   function healNames(){
     if(!me || !online()) return;
     coaches.forEach(function(c, uid){
-      if(!c || c.name || healed.has(uid)) return;
+      if(!c || (c.name && !isMail(c.name)) || healed.has(uid)) return;
       const self = uid === me.uid;
       if(!self && !me.admin) return;
       const inv = inviteFor(c), ap = approved.get(uid);
@@ -353,7 +354,7 @@ This typically indicates that your device does not have a healthy Internet conne
       if(me && uid === me.uid) return;
       const ap = approved.get(uid);
       const inv = inviteFor(c);
-      out.push({uid:uid, email:c.email || '', name:c.name || (inv && inv.name) || '', at:+c.at || 0, approved:!!ap,
+      out.push({uid:uid, email:c.email || '', name:(c.name && !isMail(c.name) ? c.name : '') || (inv && inv.name) || (ap && ap.name) || guessName(c.email) || '', at:+c.at || 0, approved:!!ap,
         asked:Array.isArray(c.groups) ? c.groups.slice() : [], given:ap && Array.isArray(ap.groups) ? ap.groups.slice() : [],
         role:(ap && ap.role) || '', removed:!ap && +c.removed ? +c.removed : 0,
         roster:inv ? {name:inv.name || '', groups:Array.isArray(inv.groups) ? inv.groups.slice() : [], role:inv.role || ''} : null});
@@ -505,7 +506,8 @@ This typically indicates that your device does not have a healthy Internet conne
     who:function(){ return me ? {uid:me.uid, admin:me.admin} : null; },
     knows:function(uid){ return sources.has(uid); },
     member:function(){ return member; },
-    name:function(){ if(!me) return ''; if(me.name) return me.name; const c = coaches.get(me.uid); return c && c.name || (mine && mine.name) || guessName(me.email) || (me.name != null ? me.name : ''); },
+    name:function(){ if(!me) return ''; if(me.name && !isMail(me.name)) return me.name; const c = coaches.get(me.uid); return (c && c.name && !isMail(c.name) ? c.name : '') || (mine && mine.name) || guessName(me.email) || ''; },
+    guessName:function(email){ return guessName(email); },
     setName:setName, roster:rosterList, invite:invite, uninvite:uninvite, nameCoach:nameCoach,
     allowedGroups:allowedGroups, isTD:isTD, tdGroups:function(){ return TD_GROUPS.slice(); },
     decidedAt:function(){ return mine && +mine.at || 0; },   /* when the club admin last decided this coach's teams */
@@ -4116,6 +4118,9 @@ body.read-only .sheet .anim-hint{display:none;}
 #groupDone:disabled{opacity:.45; cursor:default;}
 .coach-btn{font-family:'Barlow Condensed', sans-serif; font-weight:700; letter-spacing:.05em; font-size:14px; gap:6px;}
 .coach-btn .coach-edit{font-size:12px; opacity:.55; margin-left:6px;}
+.coach-name-row{display:flex; align-items:center; gap:8px; margin:4px 0 2px;}
+.coach-name-row .set-input{flex:1; min-width:0; padding:6px 9px; font-size:14px;}
+.coach-name-lbl{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted);}
 .folder-pick{display:inline-flex; align-items:center; gap:6px; font-size:13px;}
 .folder-pick[hidden]{display:none !important;}
 .folder-pick .lbl{margin:0;}
@@ -14576,7 +14581,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   const CLUB_COACHES = ['David Ambelidis', 'Kristian Popovic', 'Mauricio Novak', 'Sai Gottipati', 'Sam Nockles'];
   try{ window.HUFC_CLUB_COACHES = CLUB_COACHES; }catch(e){}   /* (so a coach who signed up without a name is shown by it) */
   /* names the club once had spelt wrong, put right in plans saved before the fix */
-  function coachFix(v){ return typeof v === 'string' ? v.replace(/\bNovack\b/g, 'Novak') : v; }
+  function coachFix(v){
+    if(typeof v !== 'string') return v;
+    if(/@/.test(v)){ try{ const C = window.__HUFC_CLOUD, g = C && C.guessName ? C.guessName(v.trim()) : ''; if(g) return g; }catch(e){} }   /* (v4.84) an email saved as a name */
+    return v.replace(/\bNovack\b/g, 'Novak');
+  }
   function coachNames(){
     const out = [], full = function(n){ return /^[A-Za-z\u00C0-\u024F'’.-]+(\s+[A-Za-z\u00C0-\u024F'’.-]+)+$/.test(n); };
     /* the same coach spelt a little differently (Novack / Novak, a capital, an accent, a middle initial) only shows once — the club's spelling wins */
@@ -21446,6 +21455,18 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         h('div', {class:'coach-top'}, h('span', {class:'coach-name', text:c.name || c.email || 'A coach'}), c.name ? h('span', {class:'coach-mail', text:c.email}) : '', h('span', {class:'coach-state', text:state})),
         !c.approved && c.roster ? h('span', {class:'coach-match', text:'On your roster: ' + (c.roster.name || c.name) + ' · ' + (c.roster.groups.join(' · ') || 'no teams') + ' — ticked for you'}) : '',
         !c.roster && !c.name && free.length ? whoIsThis(c) : '',
+        CLOUD.nameCoach ? (function(){
+          /* (v4.84) the admin puts the coach's name on their account (e.g. one who signed up with their email as their name) */
+          const inp = h('input', {type:'text', class:'set-input', value:c.name && !/@/.test(c.name) ? c.name : '', placeholder:'Their name, e.g. Kristian Popovic', 'aria-label':'Coach’s name', maxlength:'60', autocomplete:'off'});
+          const sv = h('button', {type:'button', class:'btn btn-small', text:'Save name'});
+          sv.onclick = function(){
+            const n = inp.value.replace(/\s+/g, ' ').trim();
+            if(!n || /@/.test(n)){ showToast('Type their first and last name'); inp.focus(); return; }
+            act(sv, function(){ return CLOUD.nameCoach(c.uid, n); }, (c.email || 'That coach') + ' now shows as ' + n);
+          };
+          inp.addEventListener('keydown', function(ev){ if(ev.key === 'Enter') sv.click(); });
+          return h('div', {class:'coach-name-row'}, h('span', {class:'coach-name-lbl', text:'Name'}), inp, sv);
+        })() : '',
         chips, h('div', {class:'coach-groups'}, tdBtn),
         h('div', {class:'coach-acts'}, (c.approved && !isWaiting) || c.removed ? h('button', {type:'button', class:'btn btn-small', text:'Close', onclick:function(){ delete openRows[c.uid]; renderCoaches(); }}) : '',
           c.email && CLOUD.reset ? h('button', {type:'button', class:'btn btn-small', text:'Send password reset', title:'Email ' + c.email + ' a link to set a new password', onclick:async function(e){
@@ -22139,6 +22160,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.84', d:'16 Dec 2026', t:'Kristian by name', n:['A coach whose account has their email as their name (like Kristian’s) now shows by their real name, and the admin’s planner puts it on their account','Coaches: Edit a coach to type or change their name']},
     {v:'4.83', d:'16 Dec 2026', t:'Coaches shown by name, not email', n:['A coach whose account has no name (e.g. Kristian) shows by their name everywhere — on their sessions, as a collaborator, in On the app now and in Coaches — taken from the club roster, their approval, or the club’s coach that their email matches','The admin’s planner puts that name on their account for good, so every coach sees it']},
     {v:'4.82', d:'16 Dec 2026', t:'Sessions page back to how it was', n:['The Sessions page is back to the cards it had this morning — no list view, phase buttons, Training balance or coloured cards (any phase of play you set on a session is still kept in the session)']},
     {v:'4.81', d:'16 Dec 2026', t:'Colour on the session cards', n:['In the Cards view each session wears its phase of play colour along the top, with the phase tag above its name (green in possession, red out of possession, yellow transitions, blue set pieces)','The phase buttons and Training balance work in the Cards view too']},
