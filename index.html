@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261216130043">
+<meta name="hufc-build" content="20261216130652">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -4206,6 +4206,11 @@ html.has-selbar .home{padding-bottom:70px;}
 .session-card:hover{border-color:var(--black);}
 .session-title.untitled{color:var(--grey); font-style:italic;}
 .session-card.is-open{border-color:var(--yellow, #f5c400); box-shadow:inset 4px 0 0 var(--yellow, #f5c400);}
+.session-card.ses-ph-card{border-top-width:6px; padding-top:11px;}
+.ses-card-tag{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:6px; line-height:1;}
+.ses-card-tag .owner-tag{margin-bottom:0;}
+.ses-card-tag .ses-ph{font-size:12px; padding:3px 9px;}
+.ses-card-none{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:#a3a5a8;}
 #sessGrid{align-content:start;}
 .session-title{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:19px; line-height:1.15;}
 .session-meta{font-size:13px; color:var(--grey);}
@@ -11429,8 +11434,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const total = planClock(s.drills).total, pre = isPre(s);
     const clipN = pre ? s.drills.reduce(function(a, d){ return a + (d.clips || []).length; }, 0) : 0;
     const isOpen = !document.documentElement.classList.contains('view-home') && x.key === storageKey;
-    const card = h('div', {class:'session-card' + (isOpen ? ' is-open' : ''), role:'button', tabindex:'0', title:isOpen ? 'This session is open now' : 'Open this session'},
-      ownerTag(s),
+    /* (v4.81) a training session's card wears its phase of play colour along the top, with the phase tag */
+    let phTop = null;
+    if(!pre){ try{ const pk = sesPhaseOf(s); phTop = pk === 'none' ? {tag:h('span', {class:'ses-card-none', text:'No phase set'})} : {c:SES_GRP[SES_PH[pk][1]][1], tag:sesTag(s)}; }catch(e){ phTop = null; } }
+    const card = h('div', {class:'session-card' + (isOpen ? ' is-open' : '') + (phTop && phTop.c ? ' ses-ph-card' : ''), role:'button', tabindex:'0', title:isOpen ? 'This session is open now' : 'Open this session', style:phTop && phTop.c ? 'border-top-color:' + phTop.c : null},
+      phTop ? h('div', {class:'ses-card-tag'}, ownerTag(s), phTop.tag) : ownerTag(s),
       h('div', {class:'session-title' + (sessionName(s) ? '' : ' untitled')}, sessionName(s) || (isAna(s) ? 'Untitled analysis' : pre ? 'Untitled pre-game' : 'Untitled session')),
       h('div', {class:'session-meta', text:(pre ? [clean(m.title) && clean(m.opponent) && clean(m.title).toLowerCase().indexOf(clean(m.opponent).toLowerCase()) === -1 ? 'vs ' + clean(m.opponent) : '', clean(m.date), clean(m.time), clean(m.venue), clean(m.squad)]
         : [clean(m.title) ? clean(f.theme) : '', clean(m.date), clean(m.time), clean(m.venue), clean(m.squad)]).filter(Boolean).join(' · ') || 'No details yet'}),
@@ -11655,9 +11663,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       document.querySelectorAll('.ses-view button').forEach(function(b){ b.classList.toggle('on', b.dataset.v === sv); b.setAttribute('aria-pressed', String(b.dataset.v === sv)); });
       if(sv === 'list'){ sesBar(sessions); sesFill(sb, document.getElementById('sessionsMore'), sessions, homeQuery('sessionSearch'), emptyT); }
       else {
-        const pb = document.getElementById('sessionPhaseBar'); if(pb){ pb.hidden = true; pb.innerHTML = ''; }
+        sesBar(sessions);
         sb.classList.remove('ses-mode');
-        homeFill('sessions', sb, document.getElementById('sessionsMore'), sessions, homeQuery('sessionSearch'), planMatches, card, emptyT);
+        const shown = sesPh ? sessions.filter(function(x){ return sesPhaseOf(x.plan) === sesPh; }) : sessions;
+        homeFill('sessions', sb, document.getElementById('sessionsMore'), shown, homeQuery('sessionSearch'), planMatches, card,
+          sesPh && sessions.length ? 'No sessions for that phase of play yet.' : emptyT);
       }
     }
     document.getElementById('pregameCount').textContent = pregames.length ? pregames.length + (pregames.length === 1 ? ' plan' : ' plans') : '';
@@ -22295,6 +22305,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.81', d:'16 Dec 2026', t:'Colour on the session cards', n:['In the Cards view each session wears its phase of play colour along the top, with the phase tag above its name (green in possession, red out of possession, yellow transitions, blue set pieces)','The phase buttons and Training balance work in the Cards view too']},
     {v:'4.80', d:'16 Dec 2026', t:'A cleaner Sessions page', n:['Sessions are now a list under week headings (the season calendar’s week numbers), newest first: the day, the session, its phase of play, when and where, teams, coaches, and how long','Each phase of play has a colour — green in possession, red out of possession, yellow transitions, blue set pieces — and the buttons above the list show only that phase (with how many you have of each)','A Training balance bar shows how your sessions split between in possession, out of possession, transitions and set pieces','Set a session’s phase of play from its ⋯ menu','Prefer the old look? Tap Cards next to the search box (List brings this back)']},
     {v:'4.79', d:'16 Dec 2026', t:'Fixes from the daily check', n:['Online planner: drawing on clips works — the drawings couldn’t be made or seen there (the iPhone, iPad and Windows planners were fine)','Clip drawings: Text, Shape and Spotlight can go inside an Area or Box you’ve drawn again (a tap in there was picking the Area or Box instead) — with those tools, tap its edge to pick it; with the other tools, tap anywhere on it','Clip drawings: a drawing dragged to the edge of the picture stops there and keeps its size (it was getting squashed)','Clip drawings: Undo after deleting a drawing works after you’ve pressed Done too','Clip drawings: choosing “Follow on to…” for one player no longer changes how long ⚡ Follow by itself follows the next one']},
     {v:'4.78', d:'16 Dec 2026', t:'Lineups for each of your teams', n:['A lineup now has a Squad dropdown next to its title (U18 · U20 · U23 — whichever teams you coach): pick one to make it that squad’s lineup','Before anyone’s on the pitch, the lineup’s squad switches to that team’s squad from Squads (Undo puts it back); once you’ve placed players, they stay as they are']},
