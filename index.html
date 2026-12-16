@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261217085316">
+<meta name="hufc-build" content="20261217085844">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1988,6 +1988,26 @@ html.view-home #home{display:grid; grid-template-columns:248px minmax(0, 1fr); a
 .lu-squad-actions .lu-gt-link{flex:1 1 100%;}
 /* ---- My squad window ---- */
 .sq-box{width:min(620px, 100%);}
+/* (v4.86) lineup → + Add player: pick from any squad */
+.ap-box{width:min(560px, 100%);}
+.ap-tabs{overflow-x:auto; scrollbar-width:none; flex:none;}
+.ap-tabs .gt-tab{flex:none; white-space:nowrap;}
+.ap-body{overflow:auto; padding:12px 18px 14px; min-height:200px;}
+.ap-search{width:100%; margin-bottom:10px;}
+.ap-list{display:flex; flex-direction:column; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--white);}
+.ap-row{display:grid; grid-template-columns:34px minmax(0, 1fr) auto auto; align-items:center; gap:10px; width:100%; padding:9px 12px; border:0; border-bottom:1px solid var(--line-soft, #ecece8); background:none; text-align:left; font:inherit; color:var(--ink); cursor:pointer;}
+.ap-row:last-child{border-bottom:0;}
+.ap-row:hover{background:#fafaf7;}
+.ap-row:disabled{cursor:default; color:var(--muted);}
+.ap-row:disabled:hover{background:none;}
+.ap-num{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:17px; color:var(--grey); text-align:center;}
+.ap-name{font-size:15px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.ap-name small{display:block; font-weight:400; font-size:12.5px; color:var(--muted);}
+.ap-pos{font-size:13px; color:var(--grey); white-space:nowrap;}
+.ap-st{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12.5px; letter-spacing:.05em; text-transform:uppercase; white-space:nowrap; padding:3px 9px; border-radius:99px; background:var(--yellow, #ffd400); color:var(--black, #0d0e0f);}
+.ap-st.in{background:none; color:var(--muted); padding:3px 0;}
+.ap-st.out{background:#fbe3e1; color:#b3261e;}
+.ap-none{padding:16px; color:var(--muted); font-size:14px;}
 .sq-body{overflow:auto; padding:12px 18px 14px;}
 .sq-lead{margin:0 0 10px; font-size:13.5px; color:var(--muted); line-height:1.45;}
 .sq-tools{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px;}
@@ -5530,6 +5550,23 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   </div>
 </div>
 <datalist id="luRosterNames"></datalist>
+<div class="modal" id="apModal" hidden>
+  <div class="modal-box ap-box" role="dialog" aria-modal="true" aria-labelledby="apTitle">
+    <div class="modal-head">
+      <h3 id="apTitle">Add a player</h3>
+      <button type="button" class="btn btn-primary" id="apClose">Done</button>
+    </div>
+    <div class="gt-tabs ap-tabs" id="apTabs" role="tablist" aria-label="Squads"></div>
+    <div class="ap-body">
+      <input type="search" class="lib-search ap-search" id="apSearch" placeholder="Search every squad" aria-label="Search every squad" autocomplete="off">
+      <div class="ap-list" id="apList"></div>
+    </div>
+    <div class="sq-foot">
+      <span class="sq-count" id="apCount"></span>
+      <button type="button" class="add-link" id="apType">Type a name instead</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal" id="gtModal" hidden>
   <div class="modal-box gt-box" role="dialog" aria-modal="true" aria-labelledby="gtTitle">
@@ -15598,11 +15635,78 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const n = parseInt(e.target.value, 10);
     if(!isNaN(n) && n > 0){ lu.length = Math.min(120, n); luSchedule(); }
   });
+  /* (v4.86) + Add player opens a list of every squad (this team first): tap a player to put them in this lineup */
+  const apModal = document.getElementById('apModal');
+  let apTab = '', apN = 0;
+  function apTeams(){
+    const team = sqTeam(), out = [];
+    if(team) out.push(team);
+    AGE_GROUPS.forEach(function(g){ if(g === team) return; const s = sqFor(g); if(s && s.players.length) out.push(g); });
+    return out;
+  }
+  function apRender(){
+    if(!lu) return;
+    const team = sqTeam(), teams = apTeams();
+    if(teams.indexOf(apTab) === -1) apTab = teams[0] || '';
+    const q = clean(document.getElementById('apSearch').value).toLowerCase();
+    const tabs = document.getElementById('apTabs'); tabs.innerHTML = '';
+    teams.forEach(function(g){
+      const on = apTab === g && !q;
+      tabs.appendChild(h('button', {type:'button', class:'gt-tab' + (on ? ' on' : ''), role:'tab', 'aria-selected':String(on), text:g,
+        onclick:function(){ apTab = g; document.getElementById('apSearch').value = ''; apRender(); }}));
+    });
+    const inLu = {}; lu.squad.forEach(function(p){ const k = gtKey(p.name); if(k) inLu[k] = 1; });
+    let rows = [];
+    if(q){
+      const seen = {};
+      teams.forEach(function(g){ const s = sqFor(g); ((s && s.players) || []).forEach(function(r){ const k = gtKey(r.name); if(k && !seen[k] && clean(r.name).toLowerCase().indexOf(q) !== -1){ seen[k] = 1; rows.push({r:r, g:g}); } }); });
+    } else {
+      const s = sqFor(apTab); rows = ((s && sqSorted(s.players)) || []).map(function(r){ return {r:r, g:apTab}; });
+      if(apTab === team){ try{ sqLuExtras().forEach(function(r){ rows.push({r:r, g:r.from || team, extra:true}); }); }catch(e){} }   /* (this game's players from other teams) */
+    }
+    const list = document.getElementById('apList'); list.innerHTML = '';
+    if(!rows.length) list.appendChild(h('div', {class:'ap-none', text:q ? 'No player called “' + q + '” in any squad.' : 'No players in the ' + apTab + ' squad yet.'}));
+    rows.forEach(function(o){
+      const r = o.r, k = gtKey(r.name); if(!k) return;
+      const here = !!inLu[k], out = !here && avOf(o.g, r.name);
+      const note = o.g !== team ? (AGE_GROUPS.indexOf(o.g) < AGE_GROUPS.indexOf(team) ? o.g + ' · playing up' : o.g + ' · playing down') : '';
+      list.appendChild(h('button', {type:'button', class:'ap-row', disabled:here ? 'disabled' : null, title:here ? clean(r.name) + ' is in this lineup' : 'Put ' + clean(r.name) + ' in this lineup',
+        onclick:function(){ apAdd(r); }},
+        h('span', {class:'ap-num', text:clean(r.num) || '–'}),
+        h('span', {class:'ap-name'}, clean(r.name), note && (q || o.extra) ? h('small', {text:note}) : null),
+        h('span', {class:'ap-pos', text:clean(r.pos)}),
+        h('span', {class:'ap-st' + (here ? ' in' : out ? ' out' : ''), text:here ? 'In lineup' : out ? avText(out) : '+ Add'})));
+    });
+    const n = lu.squad.filter(function(p){ return clean(p.name); }).length;
+    document.getElementById('apCount').textContent = n + (n === 1 ? ' player' : ' players') + ' in this lineup' + (apN ? ' · ' + apN + ' just added' : '');
+  }
+  function apAdd(r){
+    if(!lu || readOnly) return;
+    const k = gtKey(r.name); if(!k || lu.squad.some(function(p){ return gtKey(p.name) === k; })) return;
+    let p = lu.squad.find(function(q){ return !clean(q.name) && !clean(q.num); });
+    if(!p){ p = luNewPlayer(); lu.squad.push(p); }
+    p.name = clean(r.name); p.num = clean(r.num); p.pos = clean(r.pos); p.ev = p.ev || {};
+    if(Array.isArray(lu.dropped)) lu.dropped = lu.dropped.filter(function(d){ return d !== k; });
+    apN++;
+    luRenderSquad(); luSchedule(); apRender();
+    showToast(clean(r.name) + ' is in this lineup');
+  }
+  document.getElementById('apSearch').addEventListener('input', function(){ apRender(); });
+  document.getElementById('apClose').addEventListener('click', function(){ closeModal(apModal); });
+  apModal.addEventListener('click', function(ev){ if(ev.target === apModal) closeModal(apModal); });
+  document.addEventListener('keydown', function(ev){ if(ev.key === 'Escape' && !apModal.hidden) closeModal(apModal); });
+  document.getElementById('apType').addEventListener('click', function(){ closeModal(apModal, true); luAddRow(); });
   document.getElementById('luAddPlayer').addEventListener('click', function(){
+    if(!lu || readOnly){ luAddRow(); return; }
+    luFlush();
+    apTab = sqTeam(); apN = 0; document.getElementById('apSearch').value = '';
+    apRender(); openModal(apModal);
+  });
+  function luAddRow(){
     lu.squad.push(luNewPlayer()); luRenderSquad(); luSchedule();
     const rows = document.querySelectorAll('#luSquad tr'); const last = rows[rows.length - 1];
     if(last){ const inp = last.querySelector('td:nth-child(2) input'); if(inp) inp.focus(); }
-  });
+  }
 
   /* ---------- opening, new, the Home list ---------- */
   function luShow(){
@@ -22206,6 +22310,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.86', d:'17 Dec 2026', t:'Add a player from any squad', n:['In a lineup, + Add player opens a list of the squads — this team first, then a tab for each age group — with a search box for every squad','Tap a player to put them in the lineup (players from another team show “playing up” or “playing down”; injured or unavailable players say so); tap as many as you like, then Done','Type a name instead still gives you an empty row to type into']},
     {v:'4.85', d:'17 Dec 2026', t:'Playing up in lineups', n:['A player you move into a team’s matchday squad (Squads → Matchday squads) is in that team’s lineups: their squad list and Squad window show them (e.g. “U18 · playing up” in a U20 lineup), without moving them out of their own team','Typing a name in a lineup suggests every player at the club — your team first, then this game’s players from other teams, then everyone else with their team','A lineup takes its matchday squad again if you change its date or its team']},
     {v:'4.84', d:'16 Dec 2026', t:'Kristian by name', n:['A coach whose account has their email as their name (like Kristian’s) now shows by their real name, and the admin’s planner puts it on their account','Coaches: Edit a coach to type or change their name']},
     {v:'4.83', d:'16 Dec 2026', t:'Coaches shown by name, not email', n:['A coach whose account has no name (e.g. Kristian) shows by their name everywhere — on their sessions, as a collaborator, in On the app now and in Coaches — taken from the club roster, their approval, or the club’s coach that their email matches','The admin’s planner puts that name on their account for good, so every coach sees it']},
