@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261217093927">
+<meta name="hufc-build" content="20261217143242">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -22318,6 +22318,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.88', d:'17 Dec 2026', t:'Cleaner phase title slides', n:['In Present, a phase’s title slide (e.g. Possession) no longer lists its boards underneath — just the phase']},
     {v:'4.87', d:'17 Dec 2026', t:'Fixes from the daily check', n:['Lineups: when you move a lineup to another team and that team’s matchday squad comes in, the message says so and has Undo, which puts your players back where they were','Coaches: a new coach who shares a first name or surname with one of our coaches (e.g. a David Smith or a Sam Novak) is no longer shown, and saved, under our coach’s name','Coaches: a coach’s name you’re typing stays in the box when the list refreshes (it was wiped each time another coach opened their planner)']},
     {v:'4.86', d:'17 Dec 2026', t:'Add a player from any squad', n:['In a lineup, + Add player opens a list of the squads — this team first, then a tab for each age group — with a search box for every squad','Tap a player to put them in the lineup (players from another team show “playing up” or “playing down”; injured or unavailable players say so); tap as many as you like, then Done','Type a name instead still gives you an empty row to type into']},
     {v:'4.85', d:'17 Dec 2026', t:'Playing up in lineups', n:['A player you move into a team’s matchday squad (Squads → Matchday squads) is in that team’s lineups: their squad list and Squad window show them (e.g. “U18 · playing up” in a U20 lineup), without moving them out of their own team','Typing a name in a lineup suggests every player at the club — your team first, then this game’s players from other teams, then everyone else with their team','A lineup takes its matchday squad again if you change its date or its team']},
@@ -24900,8 +24901,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     pgShowEl.querySelectorAll('video').forEach(function(v){ try{ v.pause(); }catch(e){} });
     pgShowEl.innerHTML = '';
     const D = state.drills, n = D.length, d = D[pgShowAt], info = pgSecInfo(d);
-    /* the boards in this phase (one after another) */
-    const mine = []; for(let j = pgShowAt; j < n && pgSecKey(D[j]) === pgSecKey(d); j++) mine.push(j);
+    /* (v4.88) just the phase: no list of its boards (their names only repeated it) */
     const big = document.querySelector('img.crest');
     const crest = (big && big.src) || luLogoFor('Heidelberg United');
     const msg = clean(d.focus) || info.sub;
@@ -24914,8 +24914,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         crest ? h('img', {class:'pg-sec-crest', src:crest, alt:''}) : null,
         h('div', {class:'pg-sec-kick', text:info.kick}),
         h('h1', {class:'pg-sec-big', text:info.big}),
-        msg ? h('div', {class:'pg-sec-sub', text:msg}) : null,
-        mine.length > 1 ? h('ol', {class:'pg-sec-list'}, mine.map(function(j){ return h('li', null, h('span', {class:'pg-sec-no', text:String(j + 1)}), h('span', {text:clean(D[j].name) || 'Board ' + (j + 1)})); })) : null),
+        msg ? h('div', {class:'pg-sec-sub', text:msg}) : null),
       h('div', {class:'pg-show-foot'},
         h('button', {type:'button', class:'pg-show-nav', text:'‹ Back', onclick:function(){ pgShowGo(-1); }}),
         h('div'),
