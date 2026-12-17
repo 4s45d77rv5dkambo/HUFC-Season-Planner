@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261217143242">
+<meta name="hufc-build" content="20261217144223">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3954,6 +3954,7 @@ body.doc-analysis .pg-show-video video{max-height:46vh;}
 /* video clips: the planner's own controls (yellow pill seek bar, like the scrollbar) */
 .pg-vid{position:relative; display:block; width:100%; border-radius:10px; overflow:hidden; background:#000; line-height:0;}
 .pg-vid video{display:block; width:100%; max-height:52vh; background:#000; cursor:pointer;}
+.pg-draw{position:absolute; pointer-events:none; z-index:1;}
 .pg-vid:fullscreen video{max-height:none; height:100%;}
 /* full screen: the video fills the screen (no size limits from where it sits on the page) */
 .pg-vid:fullscreen, .pg-vid:-webkit-full-screen{display:flex !important; align-items:center; justify-content:center; width:100vw; height:100vh; border-radius:0 !important; background:#000;}
@@ -12081,7 +12082,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(r.revoke) made = r.url;
       const pv = pgVideo(r.url, name, r.seg || null, r.map);
       player.appendChild(pv);
-      if(r.nodraw) noDraw.hidden = false;
+      if(r.nodraw) pgDrawOverlay(pv, pv.querySelector('video'), c.marks, r.seg ? r.seg.from : 0);   /* (v4.89) its drawings, live */
       const v = pv.querySelector('video');
       if(r.seg && /googleapis\.com/.test(r.url)) v.addEventListener('error', function(){ player.innerHTML = ''; player.appendChild(h('div', {class:'pg-clip-missing'}, 'Couldn’t play it from Google Drive. ', h('a', {href:'#', text:'Open it in the match video', onclick:function(e){ e.preventDefault(); toMatch(); }}))); }, {once:true});
     });
@@ -22318,6 +22319,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.89', d:'17 Dec 2026', t:'Clip drawings on pre-games', n:['A clip from a match video now shows its drawings on a pre-game (and in the Clips library) even when this device has no copy with the drawings added — the clip stops at each drawing for its hold, and spotlights and shapes follow the player after','Only one clip plays at a time: starting a clip stops any other, so a clip further down the board doesn’t keep playing its sound']},
     {v:'4.88', d:'17 Dec 2026', t:'Cleaner phase title slides', n:['In Present, a phase’s title slide (e.g. Possession) no longer lists its boards underneath — just the phase']},
     {v:'4.87', d:'17 Dec 2026', t:'Fixes from the daily check', n:['Lineups: when you move a lineup to another team and that team’s matchday squad comes in, the message says so and has Undo, which puts your players back where they were','Coaches: a new coach who shares a first name or surname with one of our coaches (e.g. a David Smith or a Sam Novak) is no longer shown, and saved, under our coach’s name','Coaches: a coach’s name you’re typing stays in the box when the list refreshes (it was wiped each time another coach opened their planner)']},
     {v:'4.86', d:'17 Dec 2026', t:'Add a player from any squad', n:['In a lineup, + Add player opens a list of the squads — this team first, then a tab for each age group — with a search box for every squad','Tap a player to put them in the lineup (players from another team show “playing up” or “playing down”; injured or unavailable players say so); tap as many as you like, then Done','Type a name instead still gives you an empty row to type into']},
@@ -23988,7 +23990,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       vlMcSrc({key:c.mkey, m:m, c:mc || {id:c.cid, start:c.from, end:c.to, virtual:true}}).then(function(r){
         box.innerHTML = '';
         if(!r){ box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip plays from its match video, which isn’t on this device · open the planner where the match video is'})); return; }
-        box.appendChild(pgVideo(r.url, clean(c.title), r.seg, r.map));
+        const pv = pgVideo(r.url, clean(c.title), r.seg, r.map); box.appendChild(pv);
+        if(r.nodraw && mc) pgDrawOverlay(pv, pv.querySelector('video'), mc.marks, r.seg ? r.seg.from : 0);   /* (v4.89) its drawings, live */
         const v = box.querySelector('video'); if(v && !big) v.play().catch(function(){});
       }).catch(function(){ box.innerHTML = ''; box.appendChild(h('div', {class:'pg-clip-missing', text:'This clip can’t play here.'})); });
       return;
@@ -24070,8 +24073,48 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       ['loadeddata', 'seeked', 'timeupdate', 'pause'].forEach(function(ev){ v.addEventListener(ev, mdraw); });
       setTimeout(mdraw, 50);
   }
+  /* (v4.89) a match clip's drawings, drawn over its video as it plays (when this device has no copy with them added):
+     at each drawing the clip stops for its hold with the drawing on it, and spotlights and shapes that follow a player carry on after */
+  function pgDrawOverlay(wrap, v, marks, off){
+    marks = (marks || []).filter(function(m){ return m && m.shapes && m.shapes.length; }).slice().sort(function(a, b){ return a.t - b.t; });
+    if(!wrap || !v || !marks.length) return;
+    off = +off || 0;
+    const cv = h('canvas', {class:'pg-draw', 'aria-hidden':'true'});
+    v.insertAdjacentElement('afterend', cv);
+    let frozen = null, holdT = 0, next = 0, raf = 0;
+    const T = function(){ return v.currentTime - off; };
+    const reset = function(){ const t = T(); next = 0; while(next < marks.length && marks[next].t < t - 0.05) next++; };
+    const paint = function(){
+      const W = v.offsetWidth, H = v.offsetHeight; if(!W || !H) return;
+      const dpr = window.devicePixelRatio || 1, cw = Math.round(W * dpr), ch = Math.round(H * dpr);
+      cv.style.left = v.offsetLeft + 'px'; cv.style.top = v.offsetTop + 'px'; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+      cv.style.transform = v.style.transform || ''; cv.style.transformOrigin = v.style.transformOrigin || '';
+      if(cv.width !== cw || cv.height !== ch){ cv.width = cw; cv.height = ch; }
+      const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+      const vw = v.videoWidth, vh = v.videoHeight; if(!vw || !vh) return;
+      const s = Math.min(W / vw, H / vh), pw = vw * s, ph = vh * s;
+      g.setTransform(dpr, 0, 0, dpr, dpr * (W - pw) / 2, dpr * (H - ph) / 2);
+      (frozen ? frozen.shapes : anFollowAt(marks, T())).forEach(function(sh){ try{ anCanvasShape(g, sh, pw, ph); }catch(e){} });
+    };
+    const tick = function(){
+      cancelAnimationFrame(raf); raf = 0;
+      if(!frozen && !v.paused && next < marks.length && T() >= marks[next].t - 0.02){
+        const f = frozen = marks[next++]; v.pause();
+        holdT = setTimeout(function(){ if(frozen === f){ frozen = null; if(v.isConnected) v.play().catch(function(){}); } }, Math.max(0.3, +f.hold || 2) * 1000);
+      }
+      paint();
+      if((!v.paused || frozen) && v.isConnected) raf = requestAnimationFrame(tick);
+    };
+    v.addEventListener('play', function(){ if(frozen){ clearTimeout(holdT); frozen = null; } tick(); });
+    v.addEventListener('seeking', function(){ clearTimeout(holdT); frozen = null; reset(); paint(); });
+    ['loadeddata', 'seeked', 'timeupdate', 'pause'].forEach(function(ev){ v.addEventListener(ev, paint); });
+    window.addEventListener('resize', function(){ if(v.isConnected) paint(); });
+    reset(); setTimeout(paint, 60);
+  }
   function pgVideo(src, title, seg, map){
     const v = h('video', {src:src, playsinline:true, preload:seg ? 'auto' : 'metadata'});
+    /* (v4.89) one clip plays at a time: starting one stops any other (so a clip further down doesn't keep talking) */
+    v.addEventListener('play', function(){ document.querySelectorAll('.pg-vid video').forEach(function(o){ if(o !== v && !o.paused){ try{ o.pause(); }catch(e){} } }); });
     /* (seg: just from..to of a longer video — a match clip played from its match video) */
     const S0 = seg ? seg.from : 0;
     const D = function(){ return seg ? Math.max(0.1, seg.to - seg.from) : (v.duration || 0); };
