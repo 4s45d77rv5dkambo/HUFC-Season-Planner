@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261218093912">
+<meta name="hufc-build" content="20261218101900">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -4160,6 +4160,21 @@ body.view-lineup .session-only, body.view-lineup .collab-btn{display:none !impor
 .btn-home span[aria-hidden]{font-size:16px; line-height:1;}
 .btn.nav-back{margin-left:6px;}
 .btn.nav-back[hidden]{display:none !important;}
+/* on a phone the row has ‹ Back too: every button takes an even share, so nothing runs off the side */
+@media screen and (max-width:640px){
+  .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn){gap:3px; padding-left:8px; padding-right:8px;}
+  .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .btn, .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .menu-wrap{flex:1 1 0; min-width:0; margin-left:0; justify-content:center;}
+  html.hosted .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .menu-wrap:has(> #printBtn){display:none;}
+  .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .btn, .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .menu-wrap > .btn{padding-left:0; padding-right:0; min-width:0;}
+}
+@media screen and (min-width:1000px) and (max-width:1199px){   /* (as Undo and Redo: just the arrow) */
+  .appbar:not(.se-appbar) #homeBtn + .nav-back{margin-left:0; padding-left:11px; padding-right:11px;}
+  .appbar:not(.se-appbar) #homeBtn + .nav-back .btn-label{display:none;}
+}
+@media screen and (max-width:380px){   /* (small phones: Export keeps its word, Print is in its menu) */
+  .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .menu-wrap:has(> #exportBtn){flex:0 0 62px;}
+  .appbar:not(.se-appbar) .appbar-inner:has(> #homeBtn) > .menu-wrap:has(> .print-btn){display:none;}
+}
 .hs-navback{display:inline-flex; align-items:center; gap:4px; margin:0 0 10px; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:var(--white); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:14px; letter-spacing:.04em; text-transform:uppercase; color:var(--ink); cursor:pointer;}
 .hs-navback:hover{border-color:var(--black);}
 .hs-navback[hidden]{display:none !important;}
@@ -22325,6 +22340,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.92', d:'18 Dec 2026', t:'Fixes from the daily check', n:['On a phone, the buttons along the top of a session, pre-game or analysis all fit again (the new ‹ Back button had pushed Saved off the side)','Player IDPs: a player’s plan you had open earlier no longer goes back over another coach’s newer words when the planner updates itself','Player IDPs: the page no longer gets slower the longer it stays open (the new ‹ Back button was being added over and over)','Clips with drawings: a clip stopped on a drawing no longer starts again by itself (and stops the clip you’re watching) after you’ve started another one','A drawing right at the start of a clip now stays up for its full time','If you pause a clip and then zoom in or make it big, its drawing moves with the picture']},
     {v:'4.91', d:'18 Dec 2026', t:'‹ Back', n:['A ‹ Back button beside ⌂ Home takes you back to where you just were — the Home page you came from, the session or lineup, Squads, the season calendar, a match video — instead of all the way Home','Stats & Game time: a new “Most games played” order (most games, then most minutes, then the highest %), and it’s the order it opens in']},
     {v:'4.90', d:'17 Dec 2026', t:'No sound from hidden clips', n:['Pausing a clip now stops every sound in the planner — a clip that’s no longer on screen, or a match video left playing behind the pre-game — and starting a clip stops anything else that’s playing']},
     {v:'4.89', d:'17 Dec 2026', t:'Clip drawings on pre-games', n:['A clip from a match video now shows its drawings on a pre-game (and in the Clips library) even when this device has no copy with the drawings added — the clip stops at each drawing for its hold, and spotlights and shapes follow the player after','Only one clip plays at a time: starting a clip stops any other, so a clip further down the board doesn’t keep playing its sound']},
@@ -24090,6 +24106,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const cv = h('canvas', {class:'pg-draw', 'aria-hidden':'true'});
     v.insertAdjacentElement('afterend', cv);
     let frozen = null, holdT = 0, next = 0, raf = 0;
+    /* (stopped on a drawing: is it, and leave it stopped there — another clip was started or the sound was stopped) */
+    v._held = function(){ return !!(frozen && holdT); };
+    v._holdOff = function(){ if(frozen){ clearTimeout(holdT); holdT = 0; } };
     const T = function(){ return v.currentTime - off; };
     const reset = function(){ const t = T(); next = 0; while(next < marks.length && marks[next].t < t - 0.05) next++; };
     const paint = function(){
@@ -24108,15 +24127,17 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       cancelAnimationFrame(raf); raf = 0;
       if(!frozen && !v.paused && next < marks.length && T() >= marks[next].t - 0.02){
         const f = frozen = marks[next++]; v.pause();
-        holdT = setTimeout(function(){ if(frozen === f){ frozen = null; if(v.isConnected) v.play().catch(function(){}); } }, Math.max(0.3, +f.hold || 2) * 1000);
+        holdT = setTimeout(function(){ holdT = 0; if(frozen === f){ frozen = null; if(v.isConnected) v.play().catch(function(){}); } }, Math.max(0.3, +f.hold || 2) * 1000);
       }
       paint();
-      if((!v.paused || frozen) && v.isConnected) raf = requestAnimationFrame(tick);
+      if((!v.paused || v._held()) && v.isConnected) raf = requestAnimationFrame(tick);
     };
-    v.addEventListener('play', function(){ if(frozen){ clearTimeout(holdT); frozen = null; } tick(); });
-    v.addEventListener('seeking', function(){ clearTimeout(holdT); frozen = null; reset(); paint(); });
+    v.addEventListener('play', function(){ if(frozen){ clearTimeout(holdT); holdT = 0; frozen = null; } tick(); });
+    v.addEventListener('seeking', function(){ clearTimeout(holdT); holdT = 0; frozen = null; reset(); paint(); });
     ['loadeddata', 'seeked', 'timeupdate', 'pause'].forEach(function(ev){ v.addEventListener(ev, paint); });
     window.addEventListener('resize', function(){ if(v.isConnected) paint(); });
+    /* (paused, then made big or zoomed: the drawing goes with the picture) */
+    try{ new MutationObserver(paint).observe(v, {attributes:true, attributeFilter:['style']}); if(window.ResizeObserver) new ResizeObserver(paint).observe(v); }catch(e){}
     reset(); setTimeout(paint, 60);
   }
   /* (v4.90) every clip player the planner made — including ones taken off the page (a slide redrawn while its clip played big,
@@ -24126,6 +24147,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   setInterval(function(){ if(PG_VIDS.size) pgVidsTidy(null); }, 1000);
   /* and any other sound on the page (e.g. a match video left playing behind a pre-game) stops when a clip starts, or when you pause one */
   function pgHush(keep){
+    PG_VIDS.forEach(function(o){ if(o !== keep && o._holdOff) o._holdOff(); });   /* (a clip stopped on a drawing doesn't start again by itself) */
     let busy = false; try{ busy = !!anRec; }catch(e){}
     if(busy) return;   /* (not while a clip is being made or drawn onto) */
     document.querySelectorAll('video, audio').forEach(function(o){ if(o !== keep && !o.paused){ try{ o.pause(); }catch(e){} } });
@@ -24225,7 +24247,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       wrap._cap.textContent = wrap._title || ''; wrap._cap.hidden = !wrap._title;
       wrap._fit();
       pgVidOpen = wrap;
-      if(v && v.paused){ const p = v.play(); if(p && p.catch) p.catch(function(){}); }
+      if(v && v.paused && !(v._held && v._held())){ const p = v.play(); if(p && p.catch) p.catch(function(){}); }
     } else {
       if(!wrap.classList.contains('pg-vid-max')) return;
       if(pgVidOpen === wrap) pgVidOpen = null;
@@ -24524,7 +24546,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       d.clips[i] = clip; return true;
     };
     if(typeof state !== 'undefined' && state && storageKey === pkey){
-      const playing = Array.prototype.some.call(document.querySelectorAll('.pg-clip-player video, .pg-show-video video'), function(v){ return !v.paused && !v.ended; });
+      const playing = Array.prototype.some.call(document.querySelectorAll('.pg-clip-player video, .pg-show-video video'), function(v){ return (!v.paused && !v.ended) || (v._held && v._held()); });
       if(((typeof liveBusy === 'function' && liveBusy()) || playing) && tries < 300){ setTimeout(function(){ pgMcSwap(pkey, did, refId, clip, tries + 1); }, 2000); return; }
       syncBoards(); if(put(state)){ rerender(); saveLocal(); driveSoon(); }
       return;
@@ -24729,7 +24751,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       player.hidden = false; play.innerHTML = PG_STOP; play.setAttribute('aria-label', 'Close the clip');
       pgMountClip(c, player, false);
       const v = player.querySelector('video'); if(v) v.play().catch(function(){});
-      setTimeout(function(){ const v2 = player.querySelector('video'); if(v2 && v2.paused) v2.play().catch(function(){}); }, 400);
+      setTimeout(function(){ const v2 = player.querySelector('video'); if(v2 && v2.paused && !(v2._held && v2._held())) v2.play().catch(function(){}); }, 400);
     }});
     const row = h('div', {class:'pg-clip'},
       h('div', {class:'pg-clip-line'},
@@ -28295,8 +28317,12 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   function idpSig(k){ const p = idpPlayer(k); return JSON.stringify([idpGet(k), p && [p.name, p.num, p.pos, p.foot, p.dob, p.squad, p.usual]]); }
   function idpSet(p, field, v){ const m = idpMine(p); m.o.f = m.o.f || {}; m.o.f[field] = {v:v, at:Date.now()}; idpSave(p, m); }
   /* typing: saved a moment after you stop (no redraw, so the box keeps your cursor) */
-  const idpTimers = {};
-  function idpSetSoon(p, field, v){ clearTimeout(idpTimers[field]); idpTimers[field] = setTimeout(function(){ idpSet(p, field, v); idpStatus('Saved · ' + clock()); }, 500); idpStatus('Saving…'); }
+  const idpTimers = {}, idpWait = {};   /* (idpWait: what you've typed that isn't saved yet) */
+  function idpSetSoon(p, field, v){
+    clearTimeout(idpTimers[field]);
+    const go = idpWait[field] = function(){ clearTimeout(idpTimers[field]); delete idpWait[field]; idpSet(p, field, v); idpStatus('Saved · ' + clock()); };
+    idpTimers[field] = setTimeout(go, 500); idpStatus('Saving…');
+  }
   function idpStatus(t){ const s = idpPage.querySelector('.status-text'); if(s) s.textContent = t; }
 
   /* ---- what the planner already knows: attendance, game time, goals, training up / down ---- */
@@ -28315,7 +28341,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     swap(function(){ idpShow(true); idpRender(); idpPage.scrollTop = 0; });
   }
   function idpClose(){
-    Object.keys(idpTimers).forEach(function(f){ clearTimeout(idpTimers[f]); });
+    idpFlush();
     /* opened from the Player IDPs list: back to the list */
     if(idpFrom === 'list'){ swap(function(){ idpKey = ''; idpRenderList(); idpPage.scrollTop = idpListTop; }); return; }
     idpInList = false;
@@ -28337,7 +28363,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     seClose();
   });
   /* flush typing before leaving / printing */
-  function idpFlush(){ Object.keys(idpTimers).forEach(function(f){ clearTimeout(idpTimers[f]); }); idpPage.querySelectorAll('[data-f]').forEach(function(el){ const p = idpPlayer(idpKey); if(!p) return; const v = el.value; const cur = idpGet(idpKey).f[el.dataset.f] || ''; if(v !== cur) idpSet(p, el.dataset.f, v); }); }
+  /* (only what you typed and isn't saved yet: a page you closed, or a box you didn't touch, never goes back over another coach's newer words) */
+  function idpFlush(){ Object.keys(idpWait).forEach(function(f){ idpWait[f](); }); }
 
   function idpRender(){
     const p = idpPlayer(idpKey); if(!p){ if(idpInList){ idpKey = ''; idpRenderList(); } return; }   /* (never shuts the page by itself) */
@@ -28701,6 +28728,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function navGo(to){
     const base = to.base || to;
+    try{ flush(); luFlush(); idpFlush(); }catch(e){}   /* (what you were just typing is saved first) */
     try{ closeGameTime(true); }catch(e){}
     try{ if(!idpPage.hidden){ idpInList = false; idpKey = ''; idpShow(false); } }catch(e){}
     try{ if(!tgPage.hidden){ try{ tgMenuClose(); }catch(e){} tgShow(false); } }catch(e){}
@@ -28742,7 +28770,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   function navButtons(){
     const can = NAV.length > 1;
-    ['#homeBtn', '#anClose', '#gtClose', '#seClose', '#tgClose', '.idp-appbar .btn-home'].forEach(function(sel){
+    ['#homeBtn', '#anClose', '#gtClose', '#seClose', '#tgClose', '.idp-appbar .btn-home:not(.nav-back)'].forEach(function(sel){
       document.querySelectorAll(sel).forEach(function(home){
         let b = home.nextElementSibling;
         if(!b || !b.classList.contains('nav-back')){ b = navBtn('btn btn-home nav-back' + (home.classList.contains('editor-only') ? ' editor-only' : '')); home.insertAdjacentElement('afterend', b); }
