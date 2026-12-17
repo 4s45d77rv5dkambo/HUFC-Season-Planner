@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261217145336">
+<meta name="hufc-build" content="20261218093912">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -4158,6 +4158,11 @@ html.view-home .home{display:block;}
 html.view-home .sheet, html.view-home .editor-only{display:none !important;}
 body.view-lineup .session-only, body.view-lineup .collab-btn{display:none !important;}
 .btn-home span[aria-hidden]{font-size:16px; line-height:1;}
+.btn.nav-back{margin-left:6px;}
+.btn.nav-back[hidden]{display:none !important;}
+.hs-navback{display:inline-flex; align-items:center; gap:4px; margin:0 0 10px; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:var(--white); font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:14px; letter-spacing:.04em; text-transform:uppercase; color:var(--ink); cursor:pointer;}
+.hs-navback:hover{border-color:var(--black);}
+.hs-navback[hidden]{display:none !important;}
 .home-hero{
   display:flex; align-items:center; gap:20px; flex-wrap:wrap;
   background:var(--black); color:var(--white);
@@ -16061,7 +16066,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const sortSel = document.getElementById('gtSort');
     const sorts = stats ? [['goals', 'Top scorers'], ['assists', 'Most assists'], ['cards', 'Most cards'], ['name', 'By first name'], ['last', 'By last name'], ['num', 'By shirt number']]
                 : gtTab === 'train' ? [['low', 'Lowest attendance first'], ['high', 'Highest attendance first'], ['run', 'Missed most in a row'], ['name', 'By first name'], ['last', 'By last name'], ['num', 'By shirt number']]
-                        : [['low', 'Least time first'], ['high', 'Most time first'], ['name', 'By first name'], ['last', 'By last name'], ['num', 'By shirt number']];
+                        : [['games', 'Most games played'], ['low', 'Least time first'], ['high', 'Most time first'], ['name', 'By first name'], ['last', 'By last name'], ['num', 'By shirt number']];
     if(sortSel.dataset.tab !== gtTab){
       sortSel.innerHTML = ''; sorts.forEach(function(o){ sortSel.appendChild(h('option', {value:o[0], text:o[1]})); });
       sortSel.dataset.tab = gtTab; sortSel.value = gtSortBy[gtTab];
@@ -16078,7 +16083,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     document.getElementById('gtNote').innerHTML = GT_NOTE_TIME;
     const sort = sortSel.value;
     const byName = gtNameCmp(sort);
-    res.rows.sort(sort === 'low' ? function(a, b){ return a.pct - b.pct || byName(a, b); } : sort === 'high' ? function(a, b){ return b.pct - a.pct || byName(a, b); }
+    res.rows.sort(sort === 'games' ? function(a, b){ return (b.games - a.games) || (b.min - a.min) || (b.pct - a.pct) || byName(a, b); }   /* (v4.91) most games, then most minutes, then the highest % */
+      : sort === 'low' ? function(a, b){ return a.pct - b.pct || byName(a, b); } : sort === 'high' ? function(a, b){ return b.pct - a.pct || byName(a, b); }
       : sort === 'num' ? function(a, b){ return ((parseInt(a.num, 10) || 999) - (parseInt(b.num, 10) || 999)) || byName(a, b); } : byName);
     const n = res.games.length, mins = res.games.reduce(function(a, L){ return a + L.periods.length * L.length; }, 0);
     document.getElementById('gtSummary').textContent = n || res.extra ? n + (n === 1 ? ' game' : ' games') + ' · ' + mins + ' minutes in all' + (res.extra ? ' · +' + res.extra + ' without a lineup (games in squad only)' : '') : '';
@@ -16108,7 +16114,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   const GT_NOTE_TIME = document.getElementById('gtNote').innerHTML;
   const GT_NOTE_STATS = 'Goals, assists, penalty saves and cards come from each matchday lineup — tap a player’s shirt on the pitch to add them. Each team is counted on its own, and within a team players are matched by name.';
   let gtTab = 'time';
-  const gtSortBy = {time:'low', stats:'goals', train:'low', results:''};
+  const gtSortBy = {time:'games', stats:'goals', train:'low', results:''};
   /* ---- v4.52: the Results tab — every game the team has a lineup for, newest first ---- */
   let gtResFilter = '';
   function gtResComp(L){ return clean(L.meta && L.meta.competition).replace(/\s*·\s*(U\d{2}|Seniors?|Reserves?)\s*$/i, '').trim(); }
@@ -22319,6 +22325,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.91', d:'18 Dec 2026', t:'‹ Back', n:['A ‹ Back button beside ⌂ Home takes you back to where you just were — the Home page you came from, the session or lineup, Squads, the season calendar, a match video — instead of all the way Home','Stats & Game time: a new “Most games played” order (most games, then most minutes, then the highest %), and it’s the order it opens in']},
     {v:'4.90', d:'17 Dec 2026', t:'No sound from hidden clips', n:['Pausing a clip now stops every sound in the planner — a clip that’s no longer on screen, or a match video left playing behind the pre-game — and starting a clip stops anything else that’s playing']},
     {v:'4.89', d:'17 Dec 2026', t:'Clip drawings on pre-games', n:['A clip from a match video now shows its drawings on a pre-game (and in the Clips library) even when this device has no copy with the drawings added — the clip stops at each drawing for its hold, and spotlights and shapes follow the player after','Only one clip plays at a time: starting a clip stops any other, so a clip further down the board doesn’t keep playing its sound']},
     {v:'4.88', d:'17 Dec 2026', t:'Cleaner phase title slides', n:['In Present, a phase’s title slide (e.g. Possession) no longer lists its boards underneath — just the phase']},
@@ -28664,6 +28671,93 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     idpPage.append(bar, sheet);
   }
   (function(){ const b = document.getElementById('homeIdpBtn'); if(b) b.addEventListener('click', function(){ idpListOpen(); }); })();
+
+  /* ---------- v4.91: ‹ Back, beside every ⌂ Home — back to where you just were (a Home page, a session, a lineup, Squads, the calendar…) ---------- */
+  const NAV = []; let navHold = 0;
+  function navBase(){
+    if(document.body.classList.contains('view-lineup')) return luKey ? {t:'lu', k:luKey} : null;
+    if(!document.documentElement.classList.contains('view-home')) return storageKey ? {t:'plan', k:storageKey} : null;
+    return {t:'home', p:hsPage || 'home'};
+  }
+  function navHere(){
+    const base = navBase(); if(!base) return null;
+    let o = null;
+    try{
+      if(!gtModal.hidden) o = {t:'gt', tab:gtTab, g:gtGroupNow};
+      else if(!idpPage.hidden) o = idpKey ? {t:'idp', k:idpKey} : {t:'idps'};
+      else if(!tgPage.hidden) o = {t:'tg', tab:tgTab};
+      else if(!seModal.hidden) o = {t:'se', g:seGroupPick || '', id:seCur || ''};
+      else if(!anModal.hidden) o = anKey ? {t:'mv', k:anKey} : null;
+    }catch(e){}
+    if(!o) return base;
+    o.base = base; return o;
+  }
+  const navSame = function(a, b){ return JSON.stringify(a) === JSON.stringify(b); };
+  function navTick(){
+    if(Date.now() < navHold) return;
+    const here = navHere(); if(!here) return;
+    if(!NAV.length || !navSame(NAV[NAV.length - 1], here)){ NAV.push(here); if(NAV.length > 50) NAV.shift(); }
+    navButtons();
+  }
+  function navGo(to){
+    const base = to.base || to;
+    try{ closeGameTime(true); }catch(e){}
+    try{ if(!idpPage.hidden){ idpInList = false; idpKey = ''; idpShow(false); } }catch(e){}
+    try{ if(!tgPage.hidden){ try{ tgMenuClose(); }catch(e){} tgShow(false); } }catch(e){}
+    try{ if(!seModal.hidden){ try{ seMenuClose(); }catch(e){} seReturn = false; seShow(false); } }catch(e){}
+    try{ if(!anModal.hidden) closeAnalysis(); }catch(e){}
+    swap(function(){
+      const cur = navBase();
+      if(!cur || !navSame(cur, base)){
+        if(base.t === 'lu' && hufcStore.getItem(base.k)) luOpen(base.k);
+        else if(base.t === 'plan' && hufcStore.getItem(base.k)){ try{ closeSessions(true); }catch(e){} openSession(base.k); }
+        else { showHome(); hsGo(base.t === 'home' ? base.p : 'home'); }
+      } else if(base.t === 'home') renderHome();
+    });
+    if(!to.base) return;
+    setTimeout(function(){
+      try{
+        if(to.t === 'gt'){ gtTab = to.tab || 'time'; openGameTime(to.g); }
+        else if(to.t === 'idps') idpListOpen();
+        else if(to.t === 'idp') idpOpen(to.k, 'home');
+        else if(to.t === 'tg') tgOpen(to.tab);
+        else if(to.t === 'se') seasonOpen(to.g || undefined, to.id || undefined);
+        else if(to.t === 'mv') anOpenMatch(to.k);
+      }catch(e){ console.warn(e); }
+    }, 60);
+  }
+  function navBack(){
+    navTick();
+    if(NAV.length < 2) return;
+    NAV.pop();
+    const to = NAV[NAV.length - 1];
+    navHold = Date.now() + 900;
+    navGo(to);
+    setTimeout(function(){ navHold = 0; const here = navHere(); if(here && NAV.length && !navSame(NAV[NAV.length - 1], here)) NAV[NAV.length - 1] = here; navButtons(); }, 950);
+  }
+  /* a ‹ Back next to each ⌂ Home (they're drawn again as screens change, so checked as you go) */
+  function navBtn(cls){
+    return h('button', {type:'button', class:cls, title:'Back to where you were', 'aria-label':'Back', onclick:function(e){ e.stopPropagation(); navBack(); }},
+      h('span', {'aria-hidden':'true', text:'‹'}), h('span', {class:'btn-label', text:' Back'}));
+  }
+  function navButtons(){
+    const can = NAV.length > 1;
+    ['#homeBtn', '#anClose', '#gtClose', '#seClose', '#tgClose', '.idp-appbar .btn-home'].forEach(function(sel){
+      document.querySelectorAll(sel).forEach(function(home){
+        let b = home.nextElementSibling;
+        if(!b || !b.classList.contains('nav-back')){ b = navBtn('btn btn-home nav-back' + (home.classList.contains('editor-only') ? ' editor-only' : '')); home.insertAdjacentElement('afterend', b); }
+        b.hidden = !can || !/home/i.test(home.textContent || '');   /* (a button that already says ‹ Back / Back to the lineup needs no second one) */
+      });
+    });
+    const top = document.getElementById('hsPTitle');
+    if(top && top.parentNode){
+      let b = top.parentNode.querySelector(':scope > .hs-navback');
+      if(!b){ b = navBtn('hs-navback'); top.parentNode.insertBefore(b, top); }
+      b.hidden = !can || (hsPage || 'home') === 'home';
+    }
+  }
+  setInterval(navTick, 300);
+  document.addEventListener('click', function(){ setTimeout(navTick, 30); setTimeout(navTick, 400); }, true);
 
 
   /* =====================================================================
