@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261218171842">
+<meta name="hufc-build" content="20261218172210">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1910,6 +1910,8 @@ html.view-home #home{display:grid; grid-template-columns:248px minmax(0, 1fr); a
 .gt-res-date small, .gt-res-opp small{display:block; font-family:'Barlow', sans-serif; font-weight:500; font-size:12px; color:var(--muted);}
 .gt-res-opp{font-weight:600; font-size:15px;}
 .gt-res-ha{width:40px;} .gt-res-ha span{font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; border:1px solid #cfd0cc; border-radius:3px; padding:2px 6px; color:var(--grey);}
+.gt-res-ha span.h{background:var(--yellow, #ffd400); border-color:var(--yellow, #ffd400); color:var(--black, #0d0e0f);}
+.gt-res-ha span.a{background:var(--black, #0d0e0f); border-color:var(--black, #0d0e0f); color:var(--yellow, #ffd400);}
 .gt-res-r{width:40px;}
 .gt-res-score{width:120px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:24px; white-space:nowrap;}
 .gt-res-score small{font-family:'Barlow', sans-serif; font-weight:600; font-size:12px; color:var(--muted); margin-left:6px;}
@@ -1919,7 +1921,7 @@ html.view-home #home{display:grid; grid-template-columns:248px minmax(0, 1fr); a
 .gt-res-motm .gt-shirt{margin-right:6px;}
 .gt-res-go{width:1%; white-space:nowrap; text-align:right;}
 .gt-res-btn{white-space:nowrap; border:1px solid #cfd0cc; border-radius:5px; padding:4px 9px; font-family:'Barlow Condensed', sans-serif; font-weight:700; font-size:12px; letter-spacing:.05em; text-transform:uppercase; background:var(--white); color:var(--ink); cursor:pointer; margin-left:6px;}
-.gt-res-btn:hover{border-color:var(--black);}
+.gt-res-btn:hover, .gt-res-btn:active, .gt-res-btn:focus-visible, .gt-res-btn.add:hover, .gt-res-btn.add:active{background:var(--black, #0d0e0f); border-color:var(--black, #0d0e0f); color:var(--yellow, #ffd400); outline:none;}
 .gt-res-btn.add{background:var(--yellow); border-color:var(--yellow); color:var(--black);}
 .gt-res-table tr.gt-res-up td{color:var(--muted);}
 .gt-res-table tr.gt-res-up .gt-res-opp, .gt-res-table tr.gt-res-up .gt-res-date{color:var(--muted);}
@@ -13403,9 +13405,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     state = normalize(s);
     storageKey = key;
     if(!state.planId && key !== LS_PREFIX + 'draft') state.planId = key.slice(LS_PREFIX.length);
-    renderAll();
-    resetHistory();
-    showEditor();
+    avCtx = 'plan'; try{ renderAll(); resetHistory(); showEditor(); }finally{ avCtx = ''; }
     setReadOnly(!canEdit(state), 'session', groupOf(state));
     liveReset();
     window.scrollTo(0, 0);
@@ -15994,7 +15994,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     let s = null; try{ s = JSON.parse(hufcStore.getItem(key)); }catch(e){}
     if(!s) return;
     lu = luNormalize(s); luKey = key;
-    luRender(); luShow();
+    avCtx = 'lu'; try{ luRender(); luShow(); }finally{ avCtx = ''; }
     setReadOnly(!canEdit(lu), 'lineup', groupOf(lu));
     setStatus('Opened “' + (luName() || 'Untitled lineup') + '”');
     luMatchSquad();
@@ -16432,7 +16432,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const tr = h('tr', {class:g.up ? 'gt-res-up' : '', title:'Open this lineup'},
         h('td', {class:'gt-res-date'}, dShow, clean(m.kickoff) ? h('small', {text:clean(m.kickoff)}) : null),
         h('td', {class:'gt-res-opp'}, clean(m.opponent) || luName(g.L) || 'Opponent not set', sub ? h('small', {text:sub}) : null),
-        h('td', {class:'gt-res-ha'}, ha ? h('span', {text:ha, title:ha === 'H' ? 'Home' : 'Away'}) : null),
+        h('td', {class:'gt-res-ha'}, ha ? h('span', {class:ha === 'H' ? 'h' : 'a', text:ha, title:ha === 'H' ? 'Home' : 'Away'}) : null),
         g.scored ? h('td', {class:'gt-res-r'}, h('span', {class:'gt-res-chip ' + g.res, text:g.res})) : null,
         g.scored ? h('td', {class:'gt-res-score'}, g.us + '–' + g.them, g.ht ? h('small', {text:'HT ' + g.ht}) : g.fromVid ? h('small', {text:'from video', title:'No score typed in on the lineup — this one comes from the match video'}) : null)
                  : h('td', {class:'gt-res-score', colspan:'2'}, h('span', {class:'gt-res-tbc', text:g.up ? (g.iso === nextUp ? 'Next game' : 'Coming up') : 'No score yet'})),
@@ -22578,6 +22578,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.96', d:'18 Dec 2026', t:'Injuries aren’t backdated · Results tidy-up', n:['When you mark a player injured, unavailable or modified, it counts from that day on — earlier lineups, pre-games and sessions show them as they were, and a lineup after their back day shows them available','(Statuses set before today count from today)','Results: H is yellow and A is black','Results: the Lineup and Video buttons go black when you point at or tap them']},
     {v:'4.95', d:'18 Dec 2026', t:'Pre-games as face-offs', n:['The Pre-game plans page shows each pre-game as a black face-off card, like Lineups: Heidelberg’s crest and the opponent’s either side of the date, “Heidelberg United v …”, the kick-off and ground, and a yellow strip with how many boards and clips','⋯ on a card opens or deletes it','Prefer the old cards? Tap Cards next to the search box (Face-off brings these back)','Fixed: switching Lineups between Face-off and Cards no longer changes how Sessions are shown']},
     {v:'4.94', d:'18 Dec 2026', t:'Lineups as face-offs', n:['The Lineups page shows each game as a black face-off card: Heidelberg’s crest and the opponent’s either side of the date (in yellow), “Heidelberg United v …” underneath, then the kick-off, the game and the team','⋯ on a card opens or deletes it','Prefer the old cards? Tap Cards next to the search box (Face-off brings these back)']},
     {v:'4.93', d:'18 Dec 2026', t:'Sessions as a list', n:['The Sessions page is now a tidy list, newest first: the day and date, the session’s name with its phase of play (green in possession, red out of possession, yellow transitions, blue set pieces) and its coaches underneath, then the team and how long','A black line shows where each week starts','Prefer the old cards? Tap Cards next to the search box (List brings this back); ⋯ on a row opens or deletes it']},
@@ -27125,27 +27126,43 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* v4.53: Modified — back from injury and training, but on a modified load (still available: ticked here, picked, not warned about) */
   const AV_MOD = {mod:{label:'Modified', short:'Modified', cls:'av-mod'}};
   const AV_ALL = Object.assign({}, AV_ST, AV_MOD);
-  function avModOf(team, name){
+  function avModOf(team, name, on){
     if(!AV_ON) return null;
     const k = gtKey(name); if(!k) return null;
     const a = avMap(team)[k];
     if(!a || a.st !== 'mod') return null;
-    if(a.back && a.back <= avToday()) return null;
-    return a;
+    return avLive(a, on) ? a : null;
   }
   /* any status to show (out or modified) */
-  function avShowOf(team, name){ return avOf(team, name) || avModOf(team, name); }
+  function avShowOf(team, name, on){ return avOf(team, name, on) || avModOf(team, name, on); }
+  /* (v4.96) a status counts from the day it was set (a.from) until the day they're back — never on games and sessions before it.
+     Statuses set before this had no day: they count from 18 Dec 2026. */
+  const AV_FROM0 = '2026-12-18';
+  function avLive(a, on){
+    on = on || avDay();
+    if((a.from || AV_FROM0) > on) return false;
+    if(a.back && a.back <= on) return false;
+    return true;
+  }
+  /* the day to judge by: the open lineup's or session's / pre-game's date, otherwise today */
+  var avCtx = '';   /* ('lu' / 'plan' while a lineup or a session is being opened, before its page shows) */
+  function avDay(){
+    try{
+      if(avCtx === 'lu' || (avCtx !== 'plan' && isLineupView())){ if(typeof lu !== 'undefined' && lu && lu.meta) return luDateToIso(clean(lu.meta.date)) || avToday(); }
+      else if(avCtx === 'plan' || !document.documentElement.classList.contains('view-home')){ if(typeof state !== 'undefined' && state && state.meta) return luDateToIso(clean(state.meta.date)) || avToday(); }
+    }catch(e){}
+    return avToday();
+  }
   function avToday(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function avFmt(iso){ const p = String(iso || '').split('-'); if(p.length !== 3) return ''; const d = new Date(+p[0], +p[1] - 1, +p[2], 12); return isNaN(d) ? '' : d.toLocaleDateString('en-AU', {weekday:'short', day:'numeric', month:'short'}); }
   function avMap(team){ const sq = sqForOwn(team || ''); return (sq && sq.avail) || {}; }
   /* this player's status if they're out today (null when available, or once their "back" day has come) */
-  function avOf(team, name){
+  function avOf(team, name, on){
     if(!AV_ON) return null;
     const k = gtKey(name); if(!k) return null;
     const a = avMap(team)[k];
     if(!a || !AV_ST[a.st]) return null;
-    if(a.back && a.back <= avToday()) return null;
-    return a;
+    return avLive(a, on) ? a : null;
   }
   function avText(a, long){
     if(!a) return 'Available';
@@ -27160,7 +27177,13 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     if(!players.some(function(r){ return gtKey(r.name) === k; })) players.push({name:clean(name), num:'', pos:''});
     if(!sq || !canEdit(sq) || sq.virtual || players.length !== sq.players.length) sq = sqStore(team, players);
     const av = Object.assign({}, sq.avail || {});
-    if(a && AV_ALL[a.st]){ const o = {st:a.st}; if(clean(a.note)) o.note = clean(a.note); if(a.back) o.back = a.back; av[k] = o; } else delete av[k];
+    if(a && AV_ALL[a.st]){
+      const was = av[k], o = {st:a.st};
+      if(clean(a.note)) o.note = clean(a.note); if(a.back) o.back = a.back;
+      /* (from today — or, when only the note or back day changed, from when it started) */
+      o.from = was && was.st === a.st && avLive(was, avToday()) ? (was.from || AV_FROM0) : avToday();
+      av[k] = o;
+    } else delete av[k];
     sq.avail = av; sq.savedAt = Date.now(); delete sq.virtual;
     try{ hufcStore.setItem(SQ_PREFIX + sq.id, JSON.stringify(sq)); }catch(e){}
     try{ sqBust(); }catch(e){}
@@ -27176,7 +27199,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* the little status button on a player's row: tap to change */
   function avChip(team, name, after){
-    const a = avShowOf(team, name);
+    const a = avShowOf(team, name, avToday());   /* (the chip is today's status: tapping it changes today's) */
     const b = h('button', {type:'button', class:'av-chip ' + (a ? AV_ALL[a.st].cls : 'av-ok'), title:avText(a, true) + ' · tap to change', 'aria-label':clean(name) + ': ' + avText(a, true) + '. Change',
       text:a ? AV_ALL[a.st].short : 'Available'});
     b.addEventListener('click', function(e){ e.stopPropagation(); if(!clean(name)) return; avEdit(team, name, after); });
@@ -27184,7 +27207,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   /* change one player's status */
   function avEdit(team, name, after){
-    const cur = avShowOf(team, name) || {};
+    const cur = avShowOf(team, name, avToday()) || {};
     let st = cur.st || '';
     const seg = h('div', {class:'av-seg av-seg4', role:'radiogroup', 'aria-label':'Status'});
     const opts = [['', 'Available', 'av-ok'], ['mod', 'Modified', 'av-mod'], ['inj', 'Injured', 'av-inj'], ['out', 'Unavailable', 'av-out']];
@@ -27221,7 +27244,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   /* who in a lineup is out: [{p, a}] — the starters (in any half) and the bench */
   function avLineupOut(L){
     const team = groupOf(L), out = [];
-    (L.squad || []).forEach(function(p){ const a = clean(p.name) && avOf(team, p.name); if(a) out.push({p:p, a:a}); });
+    const on = luDateToIso(clean(L.meta && L.meta.date)) || avDay();
+    (L.squad || []).forEach(function(p){ const a = clean(p.name) && avOf(team, p.name, on); if(a) out.push({p:p, a:a}); });
     return out;
   }
   function avWarnText(list){
@@ -27508,7 +27532,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       mine.forEach(function(x){ if(x.here.indexOf(k) !== -1){ r.n++; r.last = x.day; r.run = 0; } else r.run++; });
       r.total = mine.length; r.pct = mine.length ? r.n / mine.length * 100 : 0; r.none = !mine.length;
       r.from = from && sess.length && from > sess[0].day ? from : '';
-      r.out = avOf(team, r.name); r.mod = r.out ? null : avModOf(team, r.name);
+      r.out = avOf(team, r.name, avToday()); r.mod = r.out ? null : avModOf(team, r.name, avToday());
     });
     try{ const gone = tgGoneKeys(); Object.keys(gone).forEach(function(k){ delete rows[k]; }); }catch(e){}
     return {sessions:sess, rows:Object.keys(rows).map(function(k){ return rows[k]; })};
@@ -27661,7 +27685,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         const ts = inSq[k] || [team], o = (club.players || {})[k];
         const home = ts.length < 2 ? team : (o && o.squad && tgRank(o.squad) !== -1 ? o.squad : tgHomeOf(k, ts));
         if(home !== team) return;   /* (their own team's squad gives their details) */
-        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name), mod:avModOf(team, r.name)});
+        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name, avToday()), mod:avModOf(team, r.name, avToday())});
       });
     });
     /* (anyone whose own team is set to one that hasn't got them in its saved squad: from the first squad that has them) */
@@ -27669,7 +27693,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const sq = sqForOwn(team); if(!sq) return;
       sq.players.forEach(function(r){
         const k = gtKey(r.name); if(!k || out.has(k)) return;
-        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name), mod:avModOf(team, r.name)});
+        out.set(k, {key:k, name:clean(r.name), num:clean(r.num), pos:clean(r.pos), foot:r.foot || '', dob:r.dob || '', squad:team, usual:'', av:avOf(team, r.name, avToday()), mod:avModOf(team, r.name, avToday())});
       });
     });
     Object.keys(club.players || {}).forEach(function(k){
