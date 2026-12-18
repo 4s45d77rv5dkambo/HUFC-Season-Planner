@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261218172603">
+<meta name="hufc-build" content="20261219093854">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19764,9 +19764,21 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
      at full sharpness around him, matching his colours (the pixels that aren't grass count most) — and the player-finder
      pins him exactly (his feet and his height), and finds him again after he's been blocked ---- */
   let anAutoBusy = false, anAutoStop = false, anAutoSecs = 3;
-  async function anAutoTrack(v, pts, secs, step, onStep, det){
+  async function anAutoTrack(v, pts, secs, step, onStep, det, dir){
     const W0 = v.videoWidth, H0 = v.videoHeight; if(!W0 || !H0) throw new Error('no picture');
-    const seek = function(t){ return new Promise(function(res){ let ok = false; const done = function(){ if(ok) return; ok = true; v.removeEventListener('seeked', done); res(); }; v.addEventListener('seeked', done); v.currentTime = t; setTimeout(done, 2000); }); };
+    dir = dir === -1 ? -1 : 1;
+    /* (v4.98) a step only counts once the new picture is really there: wait for the seek (a big match video, or one played
+       from the internet, can take a while) and then for that frame to be drawn — never work on the picture before it */
+    const seek = function(t){ return new Promise(function(res){
+      let ok = false, tm = 0;
+      const fin = function(r){ if(ok) return; ok = true; clearTimeout(tm); v.removeEventListener('seeked', on); res(r); };
+      const on = function(){
+        if(typeof v.requestVideoFrameCallback === 'function'){ let d = false; try{ v.requestVideoFrameCallback(function(){ if(!d){ d = true; fin(true); } }); }catch(e){} setTimeout(function(){ if(!d){ d = true; fin(true); } }, 300); }
+        else setTimeout(function(){ fin(true); }, 30);
+      };
+      v.addEventListener('seeked', on); tm = setTimeout(function(){ fin(false); }, 15000);
+      v.currentTime = t;
+    }); };
     /* the camera */
     const GW = 192, GH = Math.max(36, Math.round(GW * H0 / W0)), gq = W0 / GW;
     const gc = document.createElement('canvas'); gc.width = GW; gc.height = GH; const gg = gc.getContext('2d', {willReadFrequently:true});
@@ -19859,9 +19871,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       return {s:best + PEN * (ex * ex + ey * ey), a:best, x:bx, y:by};
     };
     const out = []; let lostAt = null;
-    for(let t = t0 + step; t <= t0 + secs + 1e-6; t += step){
-      if(anAutoStop || t > v.duration - 0.05) break;
-      await seek(t);
+    const conf = [];
+    for(let i = 1; i * step <= secs + 1e-6; i++){
+      const t = t0 + dir * i * step;
+      if(anAutoStop || t > v.duration - 0.05 || t < 0) break;
+      if(!(await seek(t))){ if(lostAt == null) lostAt = Math.round(Math.abs(t - t0 - dir * step) * 10) / 10; break; }   /* (the video wouldn't go there: stop rather than guess) */
       const cam2 = camGrab(), mv = camMove(cam, cam2); cam = cam2;
       for(const o of T){
         /* where the camera took him, plus how he was moving */
@@ -19915,8 +19929,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         const w = a.rs < b.rs ? a : b;
         w.hit = false; w.miss = 1; w.fx = w.px; w.fy = w.py;
       }); });
-      out.push([Math.round((t - t0) * 100) / 100, T.map(function(o){ return [o.fx / W0, o.fy / H0, (o.fy - o.hp) / H0]; })]);
-      if(onStep) onStep(Math.min(1, (t - t0) / secs));
+      out.push([Math.round(Math.abs(t - t0) * 100) / 100, T.map(function(o){ return [o.fx / W0, o.fy / H0, (o.fy - o.hp) / H0]; })]);
+      conf.push(T.map(function(o){ return o.lost ? 0 : o.hit ? Math.max(0.3, o.rs) : 0.15; }));
+      if(onStep) onStep(Math.min(1, i * step / secs));
       if(T.every(function(o){ return o.lost; })) break;
     }
     /* one player who was lost: stop where he was last seen */
@@ -19936,7 +19951,39 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
         out[i][1][j] = b.map(function(v, d){ let s = 0; ks.forEach(function(c){ s += c[d]; }); return s / ks.length; });
       }
     }
-    return {keys:out, lost:lostAt, pins:T.map(function(o){ return o.pin; })};
+    return {keys:out, lost:lostAt, pins:T.map(function(o){ return o.pin; }), conf:conf, hp:T.map(function(o){ return o.hp / H0; })};
+  }
+  /* (v4.98) checking the follow: the same players are followed again backwards, from where they ended up to the drawing's moment.
+     Where both ways agree, the two are evened out (steadier). Where they don't, one of them lost a player:
+     - if the backward run comes back to where you tapped, it's the one that's right (it gets used there);
+     - if not, the forward run is kept up to where they part, and that ring is reported — so a ring that slipped off a player
+       in a crowd (a tackle, players crossing) never goes unnoticed */
+  function anCheckFollow(F, B, n){
+    const at = function(R, dt){ let best = null; R.keys.forEach(function(k, i){ if(Math.abs(k[0] - dt) < 0.051 && (!best || Math.abs(k[0] - dt) < Math.abs(best[0][0] - dt))) best = [k, i]; }); return best; };
+    const L = F.keys.length; if(!L || !B.keys.length) return {keys:F.keys, bad:[]};
+    const T = F.keys[L - 1][0], bad = [];
+    const keys = F.keys.map(function(k){ return [k[0], k[1].map(function(q){ return q.slice(); })]; });
+    for(let j = 0; j < n; j++){
+      /* how far apart the two runs are at each step (in his heights) */
+      const gap = F.keys.map(function(k){
+        const b = at(B, Math.round((T - k[0]) * 100) / 100); if(!b) return null;
+        const p = k[1][j], q = b[0][1][j], hp = Math.max(0.02, (p[1] - p[2] + q[1] - q[2]) / 2 || 0.05);
+        return {d:Math.hypot((p[0] - q[0]) * 16 / 9, p[1] - q[1]) / hp, q:q};
+      });
+      /* the backward run's end vs where it started forward */
+      const b0 = B.keys[B.keys.length - 1], f0 = F.start[j];
+      const backOk = Math.abs(b0[0] - T) < 0.15 && Math.hypot((b0[1][j][0] - f0[0]) * 16 / 9, b0[1][j][1] - f0[1]) / Math.max(0.02, (f0[1] - f0[2]) || 0.05) < 0.6;
+      /* (where they part: the last moment they disagree — after it both are on the same player, so that's where one of them switched) */
+      let part = -1;
+      gap.forEach(function(g, i){
+        if(!g) return;
+        if(g.d < 0.5){ const w = keys[i][0] / Math.max(0.1, T); keys[i][1][j] = keys[i][1][j].map(function(v, c){ return v * (1 - w * 0.5) + g.q[c] * w * 0.5; }); }
+        else if(backOk) keys[i][1][j] = g.q.slice();
+        else if(gap.slice(Math.max(0, i - 2), i + 1).every(function(h){ return !h || h.d >= 0.5; })) part = i;
+      });
+      if(part >= 0 && keys[part][0] > 0.35) bad.push({j:j, at:keys[part][0]});
+    }
+    return {keys:keys, bad:bad};
   }
   /* how tall a player usually is (0–1 of the picture's height) with his feet at y: further away (higher up) is smaller */
   function anHpAt(y){ return Math.max(0.035, Math.min(0.2, 0.42 * y - 0.135)); }
@@ -19960,9 +20007,21 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       /* the player-finder (downloaded once, then kept): without it (offline) it still follows, by colours alone */
       fl.textContent = '⚡ Getting ready…';
       let det = null;
-      try{ det = await Promise.race([anDetLoad(), new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); })]); }catch(e){ det = null; }
+      /* (the player-finder makes it far more accurate: give it longer to arrive, and try once more if it failed) */
+      for(let tries = 0; tries < 2 && !det; tries++){ let slow = false; try{ det = await Promise.race([anDetLoad(), new Promise(function(res){ setTimeout(function(){ slow = true; res(null); }, 45000); })]); }catch(e){ det = null; } if(slow) break; }
+      if(!det) showToast('The player-finder couldn’t load (is the internet on?) · following by colours only, which is less accurate — check it when it’s done');
       await new Promise(function(res){ setTimeout(res, 150); });
-      r = await anAutoTrack(anCV, pts, secs, 0.1, function(p){ fl.textContent = '⚡ Following ' + who + ' by itself… ' + Math.round(p * 100) + '%'; }, det);
+      r = await anAutoTrack(anCV, pts, secs, 0.1, function(p){ fl.textContent = '⚡ Following ' + who + ' by itself… ' + Math.round(p * 50) + '%'; }, det);
+      /* (v4.98) then the check: back from where they ended up */
+      if(r && r.keys.length >= 5 && !anAutoStop){
+        const last = r.keys[r.keys.length - 1], dur = last[0];
+        r.start = r.pins && r.pins.length === pts.length ? r.pins : pts.map(function(q){ return [q[0], q[1], q[1] - q[2]]; });
+        await new Promise(function(res){ setTimeout(res, 50); });
+        anCpSet(t0 + dur);
+        let b = null;
+        try{ b = await anAutoTrack(anCV, last[1].map(function(q){ return [q[0], q[1], Math.max(0.02, q[1] - q[2])]; }), dur, 0.1, function(p){ fl.textContent = '⚡ Checking it… ' + Math.round(50 + p * 50) + '%'; }, det, -1); }catch(e){ b = null; }
+        if(b && b.keys.length){ const c = anCheckFollow(r, b, pts.length); r.keys = c.keys; r.bad = c.bad; }
+      }
     }catch(e){
       showToast(/secur|taint|cross/i.test(String(e && (e.name + e.message))) ? 'This video can’t be followed by itself here (the planner isn’t allowed to read its pictures) — use ➜ Follow to do it by hand' : 'Couldn’t follow by itself — use ➜ Follow to do it by hand');
     }
@@ -19983,6 +20042,10 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       if(!sh.f.length) delete sh.f;
       anSave();
       const got = r.keys.length ? r.keys[r.keys.length - 1][0] : 0;
+      if(r.lost == null && r.bad && r.bad.length){
+        const at = Math.min.apply(null, r.bad.map(function(b){ return b.at; }));
+        showToast('Followed — but ' + (sh.k === 'chain' ? (r.bad.length === 1 ? 'one ring' : r.bad.length + ' rings') + ' may slip off ' + (r.bad.length === 1 ? 'its player' : 'their players') : 'it may slip off him') + ' from ' + at + 's (players crossing) · play it to check; to put it right, ➜ Follow, tap him where he is at ' + at + 's, then ⚡ Carry on by itself');
+      } else
       showToast(r.lost != null ? 'Followed for ' + r.lost + 's, then lost ' + (sh.k === 'chain' ? 'a player' : 'him') + ' — play it to check; to carry on, ➜ Follow, tap him where he is, then ⚡ Carry on by itself' : 'Followed ' + (sh.k === 'chain' ? 'them' : 'him') + ' for ' + (Math.round(got * 10) / 10) + 's — play it to check (if it slips: ➜ Follow, tap him there, ⚡ Carry on by itself)');
     }
     anCpSet(anDMark.t);
@@ -22584,6 +22647,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.98', d:'19 Dec 2026', t:'⚡ Follow is more accurate', n:['⚡ Follow by itself now checks its own work: after following the players forwards it follows them again backwards, and where the two agree it evens them out (steadier rings); where one lost a player in a crowd it uses the one that didn’t','If a ring may have slipped off a player (a tackle, players crossing), it tells you the moment to check, instead of leaving it unnoticed','Each step waits until the video’s picture is really there (a big match video, or one played from the internet, was sometimes followed on the picture before)','The player-finder gets longer to load and a second try — without it, it tells you it’s following by colours only','Fixed the drawing on “Possession won from man mark press from block”']},
     {v:'4.97', d:'18 Dec 2026', t:'Lineups get the yellow strip', n:['Each lineup’s face-off card has a yellow strip along the bottom, like the pre-games: home or away, the team and how many players (e.g. Away · U18 · 18 players)']},
     {v:'4.96', d:'18 Dec 2026', t:'Injuries aren’t backdated · Results tidy-up', n:['When you mark a player injured, unavailable or modified, it counts from that day on — earlier lineups, pre-games and sessions show them as they were, and a lineup after their back day shows them available','(Statuses set before today count from today)','Results: H is yellow and A is black','Results: the Lineup and Video buttons go black when you point at or tap them']},
     {v:'4.95', d:'18 Dec 2026', t:'Pre-games as face-offs', n:['The Pre-game plans page shows each pre-game as a black face-off card, like Lineups: Heidelberg’s crest and the opponent’s either side of the date, “Heidelberg United v …”, the kick-off and ground, and a yellow strip with how many boards and clips','⋯ on a card opens or deletes it','Prefer the old cards? Tap Cards next to the search box (Face-off brings these back)','Fixed: switching Lineups between Face-off and Cards no longer changes how Sessions are shown']},
