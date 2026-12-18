@@ -34,6 +34,6 @@ async def steps(pg, errs):
     await pg.evaluate("()=>{const b=document.querySelector('#homeBtn, .home-btn, [data-act=home]'); b&&b.click();}"); await pg.wait_for_timeout(1500)
     print('home analysis count:', await pg.evaluate("()=>({n:(document.getElementById('hsNAnalysis')||{}).textContent, pg:(document.getElementById('hsNPregames')||{}).textContent})"))
     await pg.evaluate("()=>document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(600)
-    await pg.evaluate("()=>{const c=document.querySelector('#homeSessions .session-card'); c&&c.click();}"); await pg.wait_for_timeout(1500)
+    await pg.evaluate("()=>{const c=document.querySelector('#homeSessions .ses-row, #homeSessions .session-card'); c&&c.click();}"); await pg.wait_for_timeout(1500)
     print('session after analysis:', await pg.evaluate("()=>({anaStats:!!document.getElementById('anaStats'), docTitle:(document.querySelector('.doc-title strong')||{}).textContent, bodyAna:document.body.classList.contains('doc-analysis')})"))
 asyncio.run(run(steps, profile=sys.argv[1], mobile=MOB, w=390 if MOB else 1280, hgt=844 if MOB else 900))

@@ -12,10 +12,10 @@ async def steps(pg, errs):
     def add(k,v): R.setdefault(k,[]).append(v)
     for i in range(3):
         await pg.evaluate("document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(500)
-        add('open session', await timeit(pg, "[...document.querySelectorAll('.session-card')].filter(e=>e.offsetParent)[%d].click()"%i, "!document.documentElement.classList.contains('view-home')")); await pg.wait_for_timeout(1000)
+        add('open session', await timeit(pg, "[...document.querySelectorAll('.ses-row,.luf-card,.session-card')].filter(e=>e.offsetParent)[%d].click()"%i, "!document.documentElement.classList.contains('view-home')")); await pg.wait_for_timeout(1000)
         add('home from session', await timeit(pg, "document.getElementById('homeBtn').click()", "document.documentElement.classList.contains('view-home')")); await pg.wait_for_timeout(800)
         await pg.evaluate("document.querySelector('#hsNav [data-page=lineups]').click()"); await pg.wait_for_timeout(500)
-        add('open lineup', await timeit(pg, "[...document.querySelectorAll('.session-card')].filter(e=>e.offsetParent)[%d].click()"%i, "document.body.classList.contains('view-lineup')")); await pg.wait_for_timeout(1000)
+        add('open lineup', await timeit(pg, "[...document.querySelectorAll('.ses-row,.luf-card,.session-card')].filter(e=>e.offsetParent)[%d].click()"%i, "document.body.classList.contains('view-lineup')")); await pg.wait_for_timeout(1000)
         add('home from lineup', await timeit(pg, "document.getElementById('homeBtn').click()", "document.documentElement.classList.contains('view-home')")); await pg.wait_for_timeout(800)
         add('Saved practices page', await timeit(pg, "document.querySelector('#hsNav [data-page=library]').click()", "document.querySelectorAll('#homeLibrary .lib-card').length>0")); await pg.wait_for_timeout(800)
         add('Sessions page', await timeit(pg, "document.querySelector('#hsNav [data-page=sessions]').click()", "true")); await pg.wait_for_timeout(800)

@@ -2,6 +2,10 @@ import asyncio, sys
 from hh import run
 async def steps(pg, errs):
     await pg.evaluate("()=>document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(600)
+    # the Sessions page opens as a list; this test uses (and so also checks) the Cards view
+    print('list rows:', await pg.evaluate("()=>document.querySelectorAll('#homeSessions .ses-row').length"), end=' ')
+    await pg.evaluate("()=>document.querySelector('.ses-view:not(.lu-view):not(.pg-view) button[data-v=cards]').click()"); await pg.wait_for_timeout(600)
+    print('cards:', await pg.evaluate("()=>document.querySelectorAll('#homeSessions .session-card').length"))
     # open a session with >=3 practices
     ok = await pg.evaluate("""()=>{const cs=[...document.querySelectorAll('#homeSessions .session-card')]; const c=cs.find(c=>/(\\d+) practices/.test(c.innerText)&&+c.innerText.match(/(\\d+) practices/)[1]>=3); if(c){c.click(); return c.innerText.split('\\n').slice(0,3).join(' | ');} return null}""")
     print('opened', ok); await pg.wait_for_timeout(1500)

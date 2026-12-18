@@ -39,7 +39,7 @@ async def main():
         await act('Saved practices page', "document.querySelector('#hsNav [data-page=library]').click()", 8000)
         await act('Home', "document.querySelector('#hsNav [data-page=home]').click()")
         await pg.evaluate("document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(1500)
-        await act('Open a session', "[...document.querySelectorAll('.session-card')].find(e=>e.offsetParent).click()", 9000)
+        await act('Open a session', "[...document.querySelectorAll('.ses-row,.luf-card,.session-card')].find(e=>e.offsetParent).click()", 9000)
         await act('Typing 20 chars', None, 2000, ('textarea[placeholder^="One line"]', 1, 'Scanning before recei'))
         await act('Back to Home', "document.getElementById('homeBtn').click()", 4000)
         await ctx.close()

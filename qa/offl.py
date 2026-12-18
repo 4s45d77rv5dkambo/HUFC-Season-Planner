@@ -16,7 +16,7 @@ async def main():
         ok = await pg.evaluate("()=>!!document.getElementById('homeNewBtn') && document.documentElement.classList.contains('view-home')")
         # open a session offline and go home
         await pg.evaluate("()=>{document.querySelector('#hsNav [data-page=sessions]').click()}"); await pg.wait_for_timeout(600)
-        await pg.evaluate("()=>{const c=document.querySelector('#homeSessions .session-card'); c&&c.click()}"); await pg.wait_for_timeout(1500)
+        await pg.evaluate("()=>{const c=document.querySelector('#homeSessions .ses-row, #homeSessions .session-card'); c&&c.click()}"); await pg.wait_for_timeout(1500)
         st = await pg.evaluate("()=>(document.querySelector('#status .status-text')||{}).textContent")
         print('offline open:', ok, 'session status:', st, 'errors:', errs)
         await ctx.close()

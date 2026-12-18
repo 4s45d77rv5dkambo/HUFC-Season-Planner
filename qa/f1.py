@@ -28,7 +28,7 @@ async def steps(pg, errs):
     await pg.evaluate("document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(600)
     print('on Sessions page, cards kept:', await pg.evaluate("document.querySelectorAll('#homeLibrary .lib-card').length"))
     # session picker
-    await pg.locator('.session-card:visible').first.click(); await pg.wait_for_timeout(1500)
+    await pg.locator('.ses-row:visible, .luf-card:visible, .session-card:visible').first.click(); await pg.wait_for_timeout(1500)
     pk = pg.locator('button:has-text("From saved practices"):visible')
     if await pk.count():
         await pk.first.click(); await pg.wait_for_timeout(1000)
@@ -43,6 +43,6 @@ async def steps(pg, errs):
     # lineup logos
     await pg.evaluate("document.getElementById('homeBtn').click()"); await pg.wait_for_timeout(800)
     await pg.evaluate("document.querySelector('#hsNav [data-page=lineups]').click()"); await pg.wait_for_timeout(600)
-    await pg.locator('.session-card:visible').first.click(); await pg.wait_for_timeout(2500)
+    await pg.locator('.ses-row:visible, .luf-card:visible, .session-card:visible').first.click(); await pg.wait_for_timeout(2500)
     print('logos fetched after opening lineup:', 'logos.json' in reqs, '| opponent logo shown:', await pg.evaluate("!!document.querySelector('.lu-logo-opp.has img')"), await pg.evaluate("lu && lu.meta ? 0 : 0") if False else '')
 asyncio.run(run(steps, profile=__import__('sys').argv[1]))

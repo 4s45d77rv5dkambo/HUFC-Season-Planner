@@ -15,7 +15,7 @@ async def steps(pg, errs):
     await pg.reload(); await pg.wait_for_timeout(7000)
     print('after:', await pg.evaluate("()=>{const S=window.__hufcStore; return {A:!!S.getItem('hufc-session-plan:mtA'), B:!!S.getItem('hufc-session-plan:mtB'), sq:(JSON.parse(S.getItem('hufc-session-plan:mtA')||S.getItem('hufc-session-plan:mtB')||'{}').meta||{}).squad, rm:Object.keys(JSON.parse(S.getItem('hufc-removed-copies')||'{}')).length, toast:[...document.querySelectorAll('.toast')].map(t=>t.innerText).join(' | ')}}"))
     await pg.evaluate("()=>document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(600)
-    print('card:', await pg.evaluate("()=>{const c=[...document.querySelectorAll('#homeSessions .session-card')].find(c=>/Join me/.test(c.innerText)); return c&&c.innerText.replace(/\\s+/g,' ')}"))
+    print('card:', await pg.evaluate("()=>{const c=[...document.querySelectorAll('#homeSessions .ses-row, #homeSessions .session-card')].find(c=>/Join me/.test(c.innerText)); return c&&c.innerText.replace(/\\s+/g,' ')}"))
     # new session: squad default
     await pg.evaluate("()=>document.getElementById('homeNewBtn').click()"); await pg.wait_for_timeout(1500)
     print('new session squad:', await pg.evaluate("()=>{const c=[...document.querySelectorAll('#info .cell')].find(c=>/Squad/.test(c.innerText)); return c&&(c.querySelector('input,textarea')||{}).value}"), 'folderPick hidden:', await pg.evaluate("()=>{const w=document.getElementById('folderPickWrap'); return w? w.hidden:null}"))

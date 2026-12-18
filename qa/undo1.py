@@ -3,7 +3,7 @@ from hh import run
 GET = "()=>{const S=window.__hufcStore; let k=window.__ukey; if(!k){for(let i=0;i<S.length;i++){const kk=S.key(i); if(kk.startsWith('hufc-session-plan:')){const p=JSON.parse(S.getItem(kk)); if(p.meta && p.meta.title==='Undo test'){k=kk;window.__ukey=kk;}}}} if(!k) return null; const p=JSON.parse(S.getItem(k)); const m=Object.assign({},p.meta); delete m.title; return JSON.stringify([m, p.drills.map(d=>[d.name,d.duration,d.focus,!!d.par,(d.items||[]).length])]);}"
 async def steps(pg, errs):
     await pg.evaluate("()=>document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(600)
-    await pg.evaluate("()=>{const cs=[...document.querySelectorAll('#homeSessions .session-card')]; cs[2].click();}"); await pg.wait_for_timeout(1500)
+    await pg.evaluate("()=>{const cs=[...document.querySelectorAll('#homeSessions .ses-row, #homeSessions .session-card')]; cs[2].click();}"); await pg.wait_for_timeout(1500)
     # name it so we can find it, and let it save
     await pg.evaluate("()=>{const t=document.querySelector('#titleBar textarea, #titleBar input'); t.focus(); t.value='Undo test'; t.dispatchEvent(new Event('input',{bubbles:true})); t.blur();}"); await pg.wait_for_timeout(2500)
     await pg.keyboard.press('Escape'); await pg.mouse.click(5, 300); await pg.wait_for_timeout(300)

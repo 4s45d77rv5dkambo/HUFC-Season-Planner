@@ -60,9 +60,9 @@ say "--- greyed-out buttons on each screen (any that should work are marked LOOK
 timeout 1500 python3 dis1.py "$(fresh dis p_seed)" "$OUT/jobs-now.txt" "$REPO/index.html" 2>&1 | clean | grep -v "^---ERRORS---\|^\[warning\]" | cut -c1-300 | tee -a "$R"
 
 sec "3. RANDOM TAPPING AND TYPING (150 steps a screen)"
-for job in "home|void 0|1" "session|(async()=>{document.querySelector('#hsNav [data-page=sessions]').click(); $W document.querySelector('#homeSessions .session-card').click();})()|2" \
-           "pregame|document.getElementById('homePgNewBtn').click()|3" "lineup|(async()=>{document.querySelector('#hsNav [data-page=lineups]').click(); $W [...document.querySelectorAll('.session-card')].find(c=>c.offsetParent).click();})()|5" \
-           "analysis|(async()=>{document.querySelector('#hsNav [data-page=analysis]').click(); $W [...document.querySelectorAll('.session-card')].find(c=>c.offsetParent).click();})()|6" \
+for job in "home|void 0|1" "session|(async()=>{document.querySelector('#hsNav [data-page=sessions]').click(); $W document.querySelector('#homeSessions .ses-row, #homeSessions .session-card').click();})()|2" \
+           "pregame|document.getElementById('homePgNewBtn').click()|3" "lineup|(async()=>{document.querySelector('#hsNav [data-page=lineups]').click(); $W [...document.querySelectorAll('.ses-row,.luf-card,.session-card')].find(c=>c.offsetParent).click();})()|5" \
+           "analysis|(async()=>{document.querySelector('#hsNav [data-page=analysis]').click(); $W [...document.querySelectorAll('.ses-row,.luf-card,.session-card')].find(c=>c.offsetParent).click();})()|6" \
            "squads|document.getElementById('homeSquadsBtn').click()|4"; do
   IFS='|' read -r n js s <<< "$job"
   o=$(timeout 900 python3 monkey.py "$(fresh mo_$n p_seed)" "$js" 150 $s 2>&1 | clean)
@@ -84,6 +84,7 @@ run "Joining per-team copies of a session" mt1.py "$(fresh mt p_med)"
 run "A saved board keeps its clip video" pf1.py "$(fresh pf p_med)"
 run "Undo / redo" undo1.py "$(fresh un p_med)"
 run "Matchday squads: fill, take out, lineup follows" md1.py "$(fresh md p_med)"
+run "Injuries: attendance goes by the day it is for" av1.py "$(fresh av p_med)"
 run "Drawing on a clip (as in the online planner too)" draw1.py "$(fresh dr p_med)"
 
 sec "5. OPENING: with no signal, and on a slow connection"

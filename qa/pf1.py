@@ -14,7 +14,7 @@ async def steps(pg, errs):
       return key; }""")
     await pg.wait_for_timeout(1500)
     await pg.evaluate("()=>document.querySelector('#hsNav [data-page=pregames]').click()"); await pg.wait_for_timeout(800)
-    await pg.evaluate("()=>{const c=[...document.querySelectorAll('#homePregames .session-card')].find(c=>/PF test/.test(c.innerText)); c&&c.click();}"); await pg.wait_for_timeout(2000)
+    await pg.evaluate("()=>{const c=[...document.querySelectorAll('#homePregames .luf-card, #homePregames .session-card')].find(c=>/PF test/.test(c.innerText)); c&&c.click();}"); await pg.wait_for_timeout(2000)
     print('clip rows:', await pg.evaluate("()=>document.querySelectorAll('.pg-clip').length"), 'blob', await pg.evaluate(MED, 'clipX'))
     await pg.evaluate("()=>{const x=document.querySelector('.pg-clip-x'); x&&x.click();}"); await pg.wait_for_timeout(600)
     await pg.evaluate("()=>{const y=document.getElementById('confirmYes'); if(y && y.offsetParent) y.click();}"); await pg.wait_for_timeout(14000)

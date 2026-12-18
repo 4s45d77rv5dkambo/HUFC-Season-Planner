@@ -32,7 +32,7 @@ async def steps(pg, errs):
     # open the pre-game so Saved boards keeps the board
     await pg.evaluate("()=>document.querySelector('#homeBtn')&&0")
     await pg.evaluate("(k)=>{ document.querySelector('#hsNav [data-page=pregames]').click(); }", st['key']); await pg.wait_for_timeout(800)
-    await pg.evaluate("()=>{const c=[...document.querySelectorAll('#homePregames .session-card')].find(c=>/Test pre-game/.test(c.innerText)); c&&c.click();}"); await pg.wait_for_timeout(2000)
+    await pg.evaluate("()=>{const c=[...document.querySelectorAll('#homePregames .luf-card, #homePregames .session-card')].find(c=>/Test pre-game/.test(c.innerText)); c&&c.click();}"); await pg.wait_for_timeout(2000)
     await pg.evaluate("()=>{ try{ window.dispatchEvent(new Event('beforeunload')); }catch(e){} }")
     # make a small change to trigger save (title)
     await pg.evaluate("()=>{const t=document.querySelector('#titleBar textarea, #titleBar input'); if(t){t.value='Test pre-game 2'; t.dispatchEvent(new Event('input',{bubbles:true}));}}"); await pg.wait_for_timeout(2500)
