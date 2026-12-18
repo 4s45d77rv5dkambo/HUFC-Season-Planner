@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261218172210">
+<meta name="hufc-build" content="20261218172603">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -16123,14 +16123,20 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       seMenu(more, items);
     });
     let ours = null, theirs = null; try{ ours = luLogoFor('Heidelberg United'); theirs = opp ? luLogoFor(opp) : null; }catch(e){}
-    const card = h('div', {class:'luf-card', role:'button', tabindex:'0', title:'Open this lineup'},
+    /* (v4.97) the yellow strip: home or away, the team, how many players */
+    const ha = /^h/i.test(clean(m.homeAway)) ? 'Home' : /^a/i.test(clean(m.homeAway)) ? 'Away' : '';
+    const nP = (s.squad || []).filter(function(p){ return clean(p.name); }).length;
+    const strip = [ha, groupOf(s), nP ? nP + (nP === 1 ? ' player' : ' players') : 'No players yet'].filter(Boolean).join(' · ');
+    const card = h('div', {class:'luf-card pgf-card', role:'button', tabindex:'0', title:'Open this lineup'},
       more,
-      h('div', {class:'luf-top'},
-        logo(ours, 'Heidelberg United'),
-        h('span', {class:'luf-d'}, d ? [h('span', {class:'w', text:SES_DAYS[d.getDay()]}), h('span', {class:'n', text:String(d.getDate())}), h('span', {class:'m', text:SES_MONS[d.getMonth()]})] : h('span', {class:'n', text:'–'})),
-        logo(theirs, opp)),
-      h('div', {class:'luf-t'}, opp ? ['Heidelberg United ', h('span', {class:'v', text:'v'}), ' ' + opp] : (name || 'Untitled lineup')),
-      h('div', {class:'luf-s', text:sub || 'No details yet'}));
+      h('div', {class:'pgf-in'},
+        h('div', {class:'luf-top'},
+          logo(ours, 'Heidelberg United'),
+          h('span', {class:'luf-d'}, d ? [h('span', {class:'w', text:SES_DAYS[d.getDay()]}), h('span', {class:'n', text:String(d.getDate())}), h('span', {class:'m', text:SES_MONS[d.getMonth()]})] : h('span', {class:'n', text:'–'})),
+          logo(theirs, opp)),
+        h('div', {class:'luf-t'}, opp ? ['Heidelberg United ', h('span', {class:'v', text:'v'}), ' ' + opp] : (name || 'Untitled lineup')),
+        h('div', {class:'luf-s', text:sub || 'No details yet'})),
+      h('div', {class:'pgf-strip', text:strip}));
     card.addEventListener('click', go);
     card.addEventListener('keydown', function(ev){ if(ev.key === 'Enter' && ev.target === card) go(); });
     return card;
@@ -22578,6 +22584,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.97', d:'18 Dec 2026', t:'Lineups get the yellow strip', n:['Each lineup’s face-off card has a yellow strip along the bottom, like the pre-games: home or away, the team and how many players (e.g. Away · U18 · 18 players)']},
     {v:'4.96', d:'18 Dec 2026', t:'Injuries aren’t backdated · Results tidy-up', n:['When you mark a player injured, unavailable or modified, it counts from that day on — earlier lineups, pre-games and sessions show them as they were, and a lineup after their back day shows them available','(Statuses set before today count from today)','Results: H is yellow and A is black','Results: the Lineup and Video buttons go black when you point at or tap them']},
     {v:'4.95', d:'18 Dec 2026', t:'Pre-games as face-offs', n:['The Pre-game plans page shows each pre-game as a black face-off card, like Lineups: Heidelberg’s crest and the opponent’s either side of the date, “Heidelberg United v …”, the kick-off and ground, and a yellow strip with how many boards and clips','⋯ on a card opens or deletes it','Prefer the old cards? Tap Cards next to the search box (Face-off brings these back)','Fixed: switching Lineups between Face-off and Cards no longer changes how Sessions are shown']},
     {v:'4.94', d:'18 Dec 2026', t:'Lineups as face-offs', n:['The Lineups page shows each game as a black face-off card: Heidelberg’s crest and the opponent’s either side of the date (in yellow), “Heidelberg United v …” underneath, then the kick-off, the game and the team','⋯ on a card opens or deletes it','Prefer the old cards? Tap Cards next to the search box (Face-off brings these back)']},
