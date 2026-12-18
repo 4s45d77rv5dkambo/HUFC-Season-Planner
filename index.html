@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261219093854">
+<meta name="hufc-build" content="20261219094635">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -22647,6 +22647,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.99', d:'19 Dec 2026', t:'Fixes from the daily check', n:['Attendance opened from Squads → Training groups: a player’s injury now goes by the day you’re looking at — days before they were injured, or after they’re back, no longer show them as out','Attendance: an injured or unavailable player training with another group that day is counted as out there too, and “Everyone available is here” no longer ticks them']},
     {v:'4.98', d:'19 Dec 2026', t:'⚡ Follow is more accurate', n:['⚡ Follow by itself now checks its own work: after following the players forwards it follows them again backwards, and where the two agree it evens them out (steadier rings); where one lost a player in a crowd it uses the one that didn’t','If a ring may have slipped off a player (a tackle, players crossing), it tells you the moment to check, instead of leaving it unnoticed','Each step waits until the video’s picture is really there (a big match video, or one played from the internet, was sometimes followed on the picture before)','The player-finder gets longer to load and a second try — without it, it tells you it’s following by colours only','Fixed the drawing on “Possession won from man mark press from block”']},
     {v:'4.97', d:'18 Dec 2026', t:'Lineups get the yellow strip', n:['Each lineup’s face-off card has a yellow strip along the bottom, like the pre-games: home or away, the team and how many players (e.g. Away · U18 · 18 players)']},
     {v:'4.96', d:'18 Dec 2026', t:'Injuries aren’t backdated · Results tidy-up', n:['When you mark a player injured, unavailable or modified, it counts from that day on — earlier lineups, pre-games and sessions show them as they were, and a lineup after their back day shows them available','(Statuses set before today count from today)','Results: H is yellow and A is black','Results: the Lineup and Video buttons go black when you point at or tap them']},
@@ -27418,6 +27419,8 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     const tgLoad = function(){ try{ tg = tgFor(team, opts ? day : tgSessionDay(x)); }catch(e){ tg = null; } };
     const tgIn = function(k){ return tg ? tg.joining.find(function(p){ return gtKey(p.name) === k; }) : null; };
     const tgAway = function(k){ return tg ? tg.away.find(function(p){ return gtKey(p.name) === k; }) : null; };
+    /* who was out on the day this attendance is for (not today, nor the session open behind Squads) — a player joining from another squad: their own squad's status */
+    const outThen = function(r){ const jn = tgIn(gtKey(r.name)); return avOf(jn ? jn.from : team, r.name, day); };
     const body = h('div', {class:'se-form-body att-body'});
     const head = h('div', {class:'att-head'});
     const list = h('div', {class:'att-list', role:'group', 'aria-label':'Players'});
@@ -27440,7 +27443,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     };
     const paintCount = function(){
       const ps = players(), n = ps.filter(function(r){ return here[gtKey(r.name)]; }).length;
-      const out = ps.filter(function(r){ return avOf(team, r.name); }).length;
+      const out = ps.filter(outThen).length;
       let txt = n + ' of ' + ps.length + ' here' + (out ? ' · ' + out + ' out' : '');
       if(teams.length > 1 && x){
         const tot = attTotal(x, liveNames());
@@ -27466,7 +27469,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       ps.forEach(function(r){
         const k0 = gtKey(r.name), jn = tgIn(k0), aw = tgAway(k0);
         const own = jn ? jn.from : team;   /* (a player joining from another squad: their status lives with their own squad) */
-        const k = k0, a = avOf(own, r.name), md = a ? null : avModOf(own, r.name), sh = a || md;
+        const k = k0, a = avOf(own, r.name, day), md = a ? null : avModOf(own, r.name, day), sh = a || md;
         const cb = h('input', {type:'checkbox', 'aria-label':clean(r.name) + ' is here', disabled:ro});
         cb.checked = !!here[k];
         cb.addEventListener('change', function(){ if(cb.checked) here[k] = clean(r.name); else delete here[k]; row.classList.toggle('is-here', cb.checked); paintCount(); });
@@ -27497,7 +27500,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     addIn.addEventListener('keydown', function(e){ if(e.key === 'Enter'){ e.preventDefault(); add(); } });
     addIn.addEventListener('input', function(){ luCapName(addIn); });
     const tools = ro ? null : h('div', {class:'att-tools'},
-      h('button', {type:'button', class:'text-btn', text:'Everyone available is here', onclick:function(){ players().forEach(function(r){ if(!avOf(team, r.name) && !tgAway(gtKey(r.name))) here[gtKey(r.name)] = clean(r.name); }); render(); }}),
+      h('button', {type:'button', class:'text-btn', text:'Everyone available is here', onclick:function(){ players().forEach(function(r){ if(!outThen(r) && !tgAway(gtKey(r.name))) here[gtKey(r.name)] = clean(r.name); }); render(); }}),
       h('span', {text:' · '}),
       h('button', {type:'button', class:'text-btn', text:'Clear', onclick:function(){ Object.keys(here).forEach(function(k){ delete here[k]; }); render(); }}));
     body.append(
