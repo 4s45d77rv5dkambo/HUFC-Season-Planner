@@ -12,6 +12,7 @@ async def steps(pg, errs):
     await pg.locator('#libSearch').fill('Rondo'); await pg.wait_for_timeout(800)
     print('search Rondo:', await pg.evaluate(q))
     await pg.locator('#libSearch').fill(''); await pg.wait_for_timeout(800)
+    nav0 = await pg.evaluate("document.getElementById('hsNLibrary')?.textContent")
     # select two and create a session
     await pg.locator('#homeLibrary .btn-select').nth(0).click(); await pg.wait_for_timeout(300)
     await pg.locator('#homeLibrary .btn-select').nth(1).click(); await pg.wait_for_timeout(300)
@@ -24,6 +25,7 @@ async def steps(pg, errs):
         print('cards while in a session:', await pg.evaluate("document.querySelectorAll('#homeLibrary .lib-card').length"))
         await pg.evaluate("document.getElementById('homeBtn').click()"); await pg.wait_for_timeout(1200)
         print('back on home (page):', await pg.evaluate("document.getElementById('home').dataset.hpage"), await pg.evaluate(q))
+        n1 = await pg.evaluate("document.getElementById('hsNLibrary')?.textContent"); print('PASS' if n1 == nav0 else 'FAIL', 'saved practices used again as they are add no doubles', nav0, n1)
     # go to another page -> dropped
     await pg.evaluate("document.querySelector('#hsNav [data-page=sessions]').click()"); await pg.wait_for_timeout(600)
     print('on Sessions page, cards kept:', await pg.evaluate("document.querySelectorAll('#homeLibrary .lib-card').length"))

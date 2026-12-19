@@ -74,7 +74,7 @@ for job in "home|void 0|1" "session|(async()=>{document.querySelector('#hsNav [d
 done
 
 sec "4. MAIN FEATURES"
-run(){ label=$1; shift; o=$(timeout 600 python3 "$@" 2>&1 | clean | grep -v '^present'); say "--- $label"; echo "$o" | cut -c1-400 | tail -14 | tee -a "$R"; }
+run(){ label=$1; shift; o=$(timeout 600 python3 "$@" 2>&1 | clean | grep -v '^present'); say "--- $label"; echo "$o" | cut -c1-400 | tail -22 | tee -a "$R"; }
 run "Saved practices + picker" f1.py "$(fresh f1 p_med)"
 run "Analysis (computer)" ana1.py "$(fresh ana_d p_med)"
 run "Analysis (phone)" ana1.py "$(fresh ana_m p_med)" m
@@ -86,6 +86,7 @@ run "Undo / redo" undo1.py "$(fresh un p_med)"
 run "Matchday squads: fill, take out, lineup follows" md1.py "$(fresh md p_med)"
 run "Injuries: attendance goes by the day it is for" av1.py "$(fresh av p_med)"
 run "Drawing on a clip (as in the online planner too)" draw1.py "$(fresh dr p_med)"
+run "Follow by itself on a clip, and closing the clip part-way" fol1.py "$(fresh fo p_med)"
 
 sec "5. OPENING: with no signal, and on a slow connection"
 o=$(fresh off p_med); rm -rf "$o/Default/Service Worker"

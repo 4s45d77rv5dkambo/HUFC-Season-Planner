@@ -17,7 +17,7 @@ def items(n):
     L=[]
     for i in range(n):
         it=copy.deepcopy(item); it['uid']=rid(); it['x']=random.randint(10,290); it['y']=random.randint(10,450)
-        it['type']=random.choice(['player-a','player-b','cone','ball']); it['label']=str(i%11+1); L.append(it)
+        it['type']=random.choice(['player-a','player-b','cone','ball']); it['shape']='circle' if it['type'] in ('cone','ball') else 'cap'; it['label']=str(i%11+1); L.append(it)
     return L
 libitems={}
 txt='Players work in a 30x20 area, two touch max, defenders win it and counter to mini goals. Coach focus on scanning and body shape. '
