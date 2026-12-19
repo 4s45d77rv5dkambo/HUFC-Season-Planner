@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="hufc-build" content="20261219094635">
+<meta name="hufc-build" content="20261220093831">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19601,7 +19601,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     }
     try{ anVideo.pause(); }catch(e){}
     document.getElementById('anClipTitle').textContent = c.name;
-    anDC = c; anDMode = false; anDMark = null; anDFreeze = null; anDLast = 0; anStage.classList.remove('drawing');
+    anAutoDrop(); anDC = c; anDMode = false; anDMark = null; anDFreeze = null; anDLast = 0; anStage.classList.remove('drawing');
     anCpOff = off; anCpLen = len;
     document.getElementById('anFreezeFlag').hidden = true;
     pl.hidden = false; anModal.classList.add('clip-open'); anShowShapes([]); anRenderDrawBar();
@@ -19612,6 +19612,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
   }
   document.getElementById('anClipClose').addEventListener('click', function(){ swap(anClipCloseNow); });
   function anClipCloseNow(){
+    anAutoDrop();
     if(anDMode) anDrawDone();
     anCpFull(false);
     clearTimeout(anDFreezeT); anDFreeze = null; anDC = null; anCpOff = 0; anCpLen = 0;
@@ -19763,7 +19764,9 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
      whole picture moved (a small grey copy of the frame), then looks for each player near where the camera took him,
      at full sharpness around him, matching his colours (the pixels that aren't grass count most) — and the player-finder
      pins him exactly (his feet and his height), and finds him again after he's been blocked ---- */
-  let anAutoBusy = false, anAutoStop = false, anAutoSecs = 3;
+  let anAutoBusy = false, anAutoStop = false, anAutoSecs = 3, anAutoRun = 0;
+  /* the clip was closed (or another one opened) while following: that run is dropped, and its drawing stays as it was */
+  function anAutoDrop(){ if(!anAutoBusy) return; anAutoStop = true; anAutoBusy = false; anAutoRun++; }
   async function anAutoTrack(v, pts, secs, step, onStep, det, dir){
     const W0 = v.videoWidth, H0 = v.videoHeight; if(!W0 || !H0) throw new Error('no picture');
     dir = dir === -1 ? -1 : 1;
@@ -19870,11 +19873,11 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       const ex = (bx - px) / (SZ * 0.35), ey = (by - py) / (SZ * 0.25);
       return {s:best + PEN * (ex * ex + ey * ey), a:best, x:bx, y:by};
     };
-    const out = []; let lostAt = null;
+    const out = [], run = anAutoRun; let lostAt = null;
     const conf = [];
     for(let i = 1; i * step <= secs + 1e-6; i++){
       const t = t0 + dir * i * step;
-      if(anAutoStop || t > v.duration - 0.05 || t < 0) break;
+      if(anAutoStop || run !== anAutoRun || t > v.duration - 0.05 || t < 0) break;
       if(!(await seek(t))){ if(lostAt == null) lostAt = Math.round(Math.abs(t - t0 - dir * step) * 10) / 10; break; }   /* (the video wouldn't go there: stop rather than guess) */
       const cam2 = camGrab(), mv = camMove(cam, cam2); cam = cam2;
       for(const o of T){
@@ -20001,7 +20004,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
     anDFol = null; anDFolDrag = null;
     anAutoBusy = true; anAutoStop = false; anCV.pause(); anCpSet(t0); anShowShapes([]); anRenderDrawBar();
     const fl = document.getElementById('anFreezeFlag'); fl.hidden = false;
-    const who = sh.k === 'chain' ? 'the players' : 'him';
+    const who = sh.k === 'chain' ? 'the players' : 'him', run = ++anAutoRun;
     let r = null;
     try{
       /* the player-finder (downloaded once, then kept): without it (offline) it still follows, by colours alone */
@@ -20009,22 +20012,27 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
       let det = null;
       /* (the player-finder makes it far more accurate: give it longer to arrive, and try once more if it failed) */
       for(let tries = 0; tries < 2 && !det; tries++){ let slow = false; try{ det = await Promise.race([anDetLoad(), new Promise(function(res){ setTimeout(function(){ slow = true; res(null); }, 45000); })]); }catch(e){ det = null; } if(slow) break; }
+      if(run !== anAutoRun) return;
       if(!det) showToast('The player-finder couldn’t load (is the internet on?) · following by colours only, which is less accurate — check it when it’s done');
       await new Promise(function(res){ setTimeout(res, 150); });
+      if(run !== anAutoRun) return;
       r = await anAutoTrack(anCV, pts, secs, 0.1, function(p){ fl.textContent = '⚡ Following ' + who + ' by itself… ' + Math.round(p * 50) + '%'; }, det);
       /* (v4.98) then the check: back from where they ended up */
-      if(r && r.keys.length >= 5 && !anAutoStop){
+      if(r && r.keys.length >= 5 && !anAutoStop && run === anAutoRun){
         const last = r.keys[r.keys.length - 1], dur = last[0];
         r.start = r.pins && r.pins.length === pts.length ? r.pins : pts.map(function(q){ return [q[0], q[1], q[1] - q[2]]; });
         await new Promise(function(res){ setTimeout(res, 50); });
+        if(run !== anAutoRun) return;
         anCpSet(t0 + dur);
         let b = null;
         try{ b = await anAutoTrack(anCV, last[1].map(function(q){ return [q[0], q[1], Math.max(0.02, q[1] - q[2])]; }), dur, 0.1, function(p){ fl.textContent = '⚡ Checking it… ' + Math.round(50 + p * 50) + '%'; }, det, -1); }catch(e){ b = null; }
         if(b && b.keys.length){ const c = anCheckFollow(r, b, pts.length); r.keys = c.keys; r.bad = c.bad; }
       }
     }catch(e){
+      if(run !== anAutoRun) return;
       showToast(/secur|taint|cross/i.test(String(e && (e.name + e.message))) ? 'This video can’t be followed by itself here (the planner isn’t allowed to read its pictures) — use ➜ Follow to do it by hand' : 'Couldn’t follow by itself — use ➜ Follow to do it by hand');
     }
+    if(run !== anAutoRun) return;
     anAutoBusy = false;
     if(r){
       const r3 = function(x){ return Math.round(x * 1000) / 1000; };
@@ -22647,6 +22655,7 @@ html.app-frame::-webkit-scrollbar-thumb:hover{background:#f2c700;}
 
   /* Update history — newest first. Add an entry with each update (v, date, title, what changed). */
   const SET_HISTORY = [
+    {v:'4.100', d:'20 Dec 2026', t:'Fixes from the daily check', n:['Drawing on a clip: closing the clip, or opening another one, while ⚡ Follow by itself is getting ready or following now stops it straight away and leaves the drawing as it was. It used to carry on behind the scenes, could stop with a hidden error, and the half-done follow was saved onto the drawing']},
     {v:'4.99', d:'19 Dec 2026', t:'Fixes from the daily check', n:['Attendance opened from Squads → Training groups: a player’s injury now goes by the day you’re looking at — days before they were injured, or after they’re back, no longer show them as out','Attendance: an injured or unavailable player training with another group that day is counted as out there too, and “Everyone available is here” no longer ticks them']},
     {v:'4.98', d:'19 Dec 2026', t:'⚡ Follow is more accurate', n:['⚡ Follow by itself now checks its own work: after following the players forwards it follows them again backwards, and where the two agree it evens them out (steadier rings); where one lost a player in a crowd it uses the one that didn’t','If a ring may have slipped off a player (a tackle, players crossing), it tells you the moment to check, instead of leaving it unnoticed','Each step waits until the video’s picture is really there (a big match video, or one played from the internet, was sometimes followed on the picture before)','The player-finder gets longer to load and a second try — without it, it tells you it’s following by colours only','Fixed the drawing on “Possession won from man mark press from block”']},
     {v:'4.97', d:'18 Dec 2026', t:'Lineups get the yellow strip', n:['Each lineup’s face-off card has a yellow strip along the bottom, like the pre-games: home or away, the team and how many players (e.g. Away · U18 · 18 players)']},
