@@ -24,3 +24,5 @@ What it checks:
 8. The Windows copy opens without errors
 
 Known test-only noise (not app bugs): "Service Worker registration blocked by Playwright" and "Cannot read properties of undefined (reading 'update')" — both come from the test browser blocking the offline worker. Blocked connections to google/firebase hosts are the test switching sign-in off.
+
+Also test-only: "Failed to load resource: net::ERR_FAILED" in the Follow-by-itself section (the test blocks the player-finder download on purpose) and "net::ERR_TUNNEL_CONNECTION_FAILED" for cdn.jsdelivr.net (the cloud test machine isn't allowed that host). Speed figures on the 2-CPU cloud machine jump around: if one number is high, re-run that part (prof7.py / wall2.py) two or three times before calling it a slowdown.
